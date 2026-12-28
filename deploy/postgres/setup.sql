@@ -4,7 +4,6 @@
 --   sudo -u postgres psql -X -v ON_ERROR_STOP=1 -f setup.sql
 -- Fragt am Ende die Passwörter der beiden Rollen verdeckt ab. psql schickt
 -- davon nur den SCRAM-Hash.
-
 --
 -- Testdatenbank für die SQL-Tests, mit denselben Rollen und ohne Passwortabfrage:
 --   psql … -v db=flagme_test -v keep_passwords=1 -f setup.sql
