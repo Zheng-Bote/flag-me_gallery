@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# Startet FlagMe zum Entwickeln nativ auf macOS (AD-54).
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+dev="$root/.dev"
+http_port=8080
+
+usage() {
+  cat >&2 <<'TEXT'
+Aufruf: deploy/dev/flagme <befehl>
+  setup     Schlüssel, Einstellungen und Passwörter lokal anlegen
+  migrate   Datenbankschema mit der Eigentümerrolle aktualisieren
+  start     api, iam und Weboberfläche starten (Strg-C beendet alle)
+  iam|api|web  nur diesen Teil starten
+TEXT
+  exit 2
+}
+
+fail() { echo "flagme: $*" >&2; exit 1; }
+
+[[ "$(uname -s)" == Darwin ]] || fail "nur für macOS; unter Linux startet systemd die Services"
+
+# Solange die eigenen Crates nicht auf GitHub liegen, löst Cargo ihre Adressen
+# auf die lokalen Repos auf. Gilt nur für Aufrufe aus diesem Skript.
+export CARGO_NET_GIT_FETCH_WITH_CLI=true GIT_CONFIG_COUNT=2
+export GIT_CONFIG_KEY_0="url.file://$root/.git.insteadOf"
+export GIT_CONFIG_VALUE_0="https://github.com/Zheng-Bote/flag-me_gallery"
+export GIT_CONFIG_KEY_1="url.file://$root/libs/service-core/.git.insteadOf"
+export GIT_CONFIG_VALUE_1="https://github.com/Zheng-Bote/flagme-service-core"
+
+build() { # <repo> <programm>
+  [[ -f "$root/$1/Cargo.toml" ]] || fail "$1 fehlt"
+  (cd "$root/$1" && cargo build --quiet --locked --bin "$2")
+}
+
+need() {
+  local file
+  for file in "$@"; do
+    [[ -f "$dev/config/$file" ]] || fail ".dev/config/$file fehlt, zuerst: deploy/dev/flagme setup"
+  done
+}
+
+run_service() { # ersetzt diesen Prozess; relative Pfade der Einstellungen gelten ab .dev
+  cd "$dev"
+  case "$1" in
+    iam) exec "$root/services/iam/target/debug/flagme-iam" config/iam.json ;;
+    api) exec "$root/services/api/target/debug/flagme-api" config/api.json ;;
+    web) cd "$root/web" && exec node node_modules/@angular/cli/bin/ng.js serve ;;
+  esac
+}
+
+prepare() {
+  case "$1" in
+    iam) need iam.json iam.key iam.secrets.json; build services/iam flagme-iam ;;
+    api) need api.json; build services/api flagme-api ;;
+    web) [[ -d "$root/web/node_modules" ]] || fail "web/node_modules fehlt, zuerst: (cd web && npm ci --ignore-scripts)" ;;
+  esac
+}
+
+access() { # <rolle> <dateiname> <ca-zeile>
+  printf '{ "db": { "host": "%s", "port": %s, "database": "flagme", "user": "%s"%s }, "secrets_file": "config/%s.secrets.json", "key_file": "config/%s.key" }' \
+    "$host" "$port" "$1" "$3" "$2" "$2"
+}
+
+setup() {
+  umask 077
+  mkdir -p "$dev/config" "$dev/run"
+  chmod 700 "$dev" "$dev/config" "$dev/run"
+  build libs/service-core flagme-config
+  local tool="$root/libs/service-core/target/debug/flagme-config" host port ca ca_json="" name
+  read -r -p "Hostname des PostgreSQL-Servers: " host
+  [[ "$host" =~ ^[A-Za-z0-9.-]+$ ]] || fail "Hostname ungültig"
+  read -r -p "Port [5432]: " port
+  port="${port:-5432}"
+  [[ "$port" =~ ^[0-9]{1,5}$ ]] || fail "Port ungültig"
+  read -r -p "Pfad zum CA-Zertifikat (leer = Zertifikatsstellen des Systems): " ca
+  if [[ -n "$ca" ]]; then
+    ca="${ca/#\~\//$HOME/}"
+    grep -q "BEGIN CERTIFICATE" "$ca" || fail "$ca ist kein PEM-Zertifikat"
+    if grep -q "PRIVATE KEY" "$ca"; then fail "$ca enthält einen privaten Schlüssel"; fi
+    cp "$ca" "$dev/config/db-ca.crt"
+    ca_json=', "ca_file": "config/db-ca.crt"'
+  fi
+  for name in iam iam-owner; do
+    [[ -f "$dev/config/$name.key" ]] || "$tool" keygen "$dev/config/$name.key" k1
+  done
+  printf '{ "socket": "run/iam.sock", "access": %s }\n' "$(access iam_app iam "$ca_json")" >"$dev/config/iam.json"
+  printf '{ "access": %s }\n' "$(access iam_owner iam-owner "$ca_json")" >"$dev/config/iam-migrate.json"
+  printf '{ "socket": "run/api.sock", "iam_socket": "run/iam.sock", "dev_http_port": %s }\n' "$http_port" >"$dev/config/api.json"
+  echo "Passwort der Rolle iam_app:"
+  "$tool" seal "$dev/config/iam.key" "$dev/config/iam.secrets.json" iam db_password
+  echo "Passwort der Rolle iam_owner:"
+  "$tool" seal "$dev/config/iam-owner.key" "$dev/config/iam-owner.secrets.json" iam db_password
+  echo "Fertig. Weiter mit: deploy/dev/flagme migrate"
+}
+
+start() {
+  local name pid i pids=() names=(iam api web)
+  for name in "${names[@]}"; do prepare "$name"; done
+  stop_all() {
+    trap - INT TERM EXIT
+    [[ ${#pids[@]} -eq 0 ]] || kill "${pids[@]}" 2>/dev/null || true
+    wait || true
+  }
+  trap 'stop_all; exit 0' INT TERM
+  trap stop_all EXIT
+  for name in "${names[@]}"; do
+    (run_service "$name") &
+    pids+=("$!")
+    echo "flagme: $name läuft als Prozess $!"
+  done
+  echo "flagme: http://localhost:4200/"
+  # Fällt ein Teil aus, laufen die anderen weiter; er lässt sich einzeln neu starten.
+  while :; do
+    for i in "${!pids[@]}"; do
+      pid="${pids[$i]}"
+      if ! kill -0 "$pid" 2>/dev/null; then
+        echo "flagme: ${names[$i]} ist beendet; neu starten mit: deploy/dev/flagme ${names[$i]}"
+        unset "pids[$i]"
+      fi
+    done
+    [[ ${#pids[@]} -gt 0 ]] || fail "alle Teile sind beendet"
+    sleep 1
+  done
+}
+
+[[ $# -eq 1 ]] || usage
+case "$1" in
+  setup) setup ;;
+  migrate)
+    need iam-migrate.json iam-owner.key iam-owner.secrets.json
+    build services/iam flagme-iam-migrate
+    cd "$dev" && exec "$root/services/iam/target/debug/flagme-iam-migrate" config/iam-migrate.json
+    ;;
+  start) start ;;
+  iam | api | web) prepare "$1"; run_service "$1" ;;
+  *) usage ;;
+esac
