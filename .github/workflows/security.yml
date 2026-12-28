@@ -127,5 +127,4 @@ jobs:
         with:
           manifest-path: ${{ needs.detect.outputs.rust_dir }}/Cargo.toml
           command: check
-          command-arguments: --config ./deny.toml
-          arguments: "--locked"
+          arguments: "--locked --config ./deny.toml"
