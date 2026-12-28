@@ -38,11 +38,21 @@ Verwende für beide Rollen verschiedene, lange Passwörter.
 
 ## 3. Unverschlüsselte Verbindungen ablehnen
 
-In `pg_hba.conf` vor allen allgemeineren Zeilen, mit der Adresse des Mac:
+In `pg_hba.conf` vor der ersten Zeile, die Anmeldungen aus dem Netz erlaubt:
 
 ```
-hostssl   flagme  iam_owner,iam_app  192.0.2.10/32  scram-sha-256
-host      flagme  all                all            reject
+hostnossl  flagme  all  all  reject
 ```
 
-Danach `SELECT pg_reload_conf();` und `SELECT * FROM pg_hba_file_rules WHERE error IS NOT NULL;` (muss leer sein). Die zweite Zeile sperrt nur die Datenbank `flagme`, andere Datenbanken des Servers sind nicht betroffen.
+Die Zeile betrifft nur die Datenbank `flagme`. Vor dem Aktivieren prüfen, `error` muss überall leer sein:
+
+```sql
+SELECT line_number, type, database, address, auth_method, error FROM pg_hba_file_rules;
+SELECT pg_reload_conf();
+```
+
+Danach muss `psql "host=<server> dbname=flagme user=iam_app sslmode=disable"` mit `no encryption` abgelehnt werden.
+
+## PostgreSQL in Docker
+
+`psql` läuft dann über `docker exec -it <container> psql -U <admin>`. `setup.sql` und die Zertifikate kommen mit `docker cp` in den Container; im Datenordner müssen die Zertifikate dort dem Benutzer `postgres` gehören. Den Pfad im Container nennt `SHOW data_directory;`, er weicht vom Ordner auf dem Host ab.
