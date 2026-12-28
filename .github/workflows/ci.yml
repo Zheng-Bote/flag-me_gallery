@@ -1,0 +1,50 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: ["main"]
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  contracts:
+    name: contracts
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # Vergleich mit dem letzten Tag
+      - uses: bufbuild/buf-action@37ac33d8960807670a6e9719080e885197b09cc6 # v1.7.0
+        with:
+          setup_only: true
+          version: 1.76.0
+      - name: Install protoc
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq protobuf-compiler
+      - run: rustup toolchain install
+        working-directory: contracts/rust
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: contracts/rust
+      - run: deploy/ci/contracts.sh
+      - run: shellcheck deploy/ci/*.sh deploy/dev/flagme
+
+  rust:
+    uses: ./.github/workflows/rust.yml
+    permissions:
+      contents: read
+    with:
+      directory: contracts/rust
+
+  linux:
+    uses: ./.github/workflows/linux.yml
+    permissions:
+      contents: read

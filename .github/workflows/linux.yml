@@ -1,0 +1,98 @@
+# Aufrufbar: startet api, iam und webauthn als systemd-Units mit PostgreSQL 18
+# und belegt den Linux-Schutz (AD-54). Details: deploy/ci/README.md
+name: linux
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  systemd:
+    name: systemd, Benutzer, Datenbank
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+    steps:
+      # Das auslösende Repo kommt im Stand des Laufs, die übrigen vom Branch
+      # gleichen Namens oder, wenn es ihn nicht gibt, von main. So lassen sich
+      # Änderungen über mehrere Repos vor dem ersten Merge zusammen prüfen.
+      - name: Check out all Rust repositories
+        shell: bash
+        env:
+          CALLER: ${{ github.event.repository.name }}
+          CALLER_SHA: ${{ github.sha }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+          OWNER_URL: https://github.com/Zheng-Bote
+        run: |
+          set -euo pipefail
+          for repo in flag-me_gallery flagme-service-core flagme-webauthn flagme-iam flagme-api; do
+            if [[ "$repo" == "$CALLER" ]]; then
+              ref="$CALLER_SHA"
+            else
+              ref="refs/heads/$BRANCH"
+              found="$(git ls-remote --heads "$OWNER_URL/$repo" "$ref")"
+              [[ -n "$found" ]] || ref=refs/heads/main
+            fi
+            git init -q "$repo"
+            git -C "$repo" fetch -q --depth 1 "$OWNER_URL/$repo" "$ref"
+            git -C "$repo" checkout -q FETCH_HEAD
+            echo "$repo: $ref ($(git -C "$repo" rev-parse --short HEAD))"
+          done
+      - name: Same service-core and contracts everywhere
+        run: flag-me_gallery/deploy/ci/same-versions.sh flagme-service-core flagme-webauthn flagme-iam flagme-api
+      - name: Install the toolchain from rust-toolchain.toml
+        working-directory: flagme-iam
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            flagme-iam -> ../target
+            flagme-api -> ../target
+            flagme-webauthn -> ../target
+            flagme-service-core -> ../target
+      # Die Services holen service-core und flagme-contracts über Git-Tags. Kommt
+      # der Lauf aus einem dieser Repos, gilt hier für alle dessen Stand.
+      - name: Use the crate of this run
+        if: contains(fromJSON('["flagme-service-core", "flag-me_gallery"]'), github.event.repository.name)
+        shell: bash
+        env:
+          CALLER: ${{ github.event.repository.name }}
+        run: |
+          set -euo pipefail
+          case "$CALLER" in
+            flagme-service-core) crate=flagme-service-core path="$PWD/flagme-service-core" ;;
+            flag-me_gallery) crate=flagme-contracts path="$PWD/flag-me_gallery/contracts/rust" ;;
+          esac
+          # Cargo liest diese Datei in allen Unterordnern, also bei Build und Tests.
+          mkdir -p .cargo
+          printf "[patch.'https://github.com/Zheng-Bote/%s']\n%s.path = '%s'\n" "$CALLER" "$crate" "$path" >.cargo/config.toml
+          for repo in flagme-service-core flagme-webauthn flagme-iam flagme-api; do
+            # Ohne --locked: trägt den Stand dieses Laufs in Cargo.lock ein.
+            tree="$(cd "$repo" && cargo tree --prefix none)"
+            if [[ "$tree" == *"$crate v"*" ($path)"* ]]; then
+              echo "$repo: nutzt $crate aus diesem Lauf"
+            else
+              echo "::warning::$repo passt nicht zur neuen Version von $crate und wird mit der alten geprüft"
+            fi
+          done
+      - name: Build release binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          for repo in flagme-service-core flagme-webauthn flagme-iam flagme-api; do
+            (cd "$repo" && cargo build --release --locked --bins)
+          done
+      - name: Set up PostgreSQL, users and units
+        run: sudo --preserve-env=GITHUB_ACTIONS flag-me_gallery/deploy/ci/linux-setup.sh target/release "$RUNNER_TEMP/flagme" "$USER"
+      - name: SQL tests of iam
+        working-directory: flagme-iam
+        run: FLAGME_DEV_DIR="$RUNNER_TEMP/flagme" cargo test --locked --test database -- --ignored
+      - name: Check the protection
+        run: sudo --preserve-env=GITHUB_ACTIONS flag-me_gallery/deploy/ci/linux-check.sh
+      - name: Logs of the services
+        if: failure()
+        run: sudo journalctl --no-pager -n 200 -u 'api.*' -u 'iam.*' -u 'webauthn.*' -u 'postgresql@18-main.service'
