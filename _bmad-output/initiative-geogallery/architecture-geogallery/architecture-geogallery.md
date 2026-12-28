@@ -7,11 +7,10 @@ paradigm: 'Microservices auf einem Host: Edge → BFF → fachliche Services mit
 scope: 'FlagMe - The Geo Gallery V1, ganze Initiative (8 Epics)'
 status: final
 created: '2026-11-20'
-updated: '2026-11-22'
-binds: [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23, R24, R25, R26, R27, R28, R29, R30, R31]
+updated: '2026-12-28'
+binds: [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23, R24, R25, R26, R27, R28, R29, R30, R31, R32]
 sources:
   - _bmad-output/initiative-geogallery/initiative-geogallery.md
-  - /Users/zb_bamboo/Documents/DEV/CPP/gallery_snippets
 ---
 
 # Architecture Spine — FlagMe - The Geo Gallery
@@ -61,7 +60,7 @@ Pfeil = „darf aufrufen“, gestrichelt = nur gRPC Health. Kein anderer Aufrufw
 | api | kein Fachschema; Schema `audit` (AD-35) |
 | iam | Konten, Status, Rollen, Berechtigungen, Gruppen, Passkey-Credentials, Challenges, TOTP, Sessions, Upload-Zuordnung `upload_dir → user_id` |
 | catalog | Bilder, SHA256-Register, Metadaten (raw/override/effective), Orte, Ordnerbaum, Alben, Tags, Bewertung, Sichtbarkeit und öffentliche Projektion, Papierkorb, Prüfliste, Sicherungsstatus, Privacy-Ledger, Katalog-Einstellungen (Positivliste R7, Copyright-Default R31), Outbox |
-| ingest | Upload-Eingang, Import-Jobs, Duplikat-Parkplatz, einzige Metadaten-Extraktion aus Dateien |
+| ingest | Upload-Eingang, Import-Jobs, Duplikat-Parkplatz, einzige Metadaten-Extraktion aus Dateien (Hilfsprozess nach AD-52) |
 | media | Ableitungs-Jobs und Ableitungsregister |
 | geocoder | Geocoding-Jobs, Cache, Provider-Konfiguration (Reihenfolge, Limits, verschlüsselte API-Keys), Kontingentzähler (AD-50) |
 | webauthn | nichts (zustandslos, AD-24) |
@@ -79,13 +78,13 @@ Keine eigenen Services für public, admin/monitoring oder audit: öffentliche Ga
   - Nur nach `ACCEPTED` verschiebt ingest nach `originals/`, dann `Confirm(image_id, path, RawMetadata)`.
   - Bildzeilen haben `state = reserved | active`; nur `active` ist lesbar (AD-20). Reservierungen ohne `Confirm` verfallen nach Frist.
   - Endgültiges Löschen gibt den sha256 frei.
-  - ingest ist der einzige Extraktor (Exiv2). Reindex bestellt catalog per Outbox `Reextract` bei ingest; Antwort `ReportRawMetadata`.
+  - ingest ist der einzige Extraktor (über den Hilfsprozess aus AD-52). Reindex bestellt catalog per Outbox `Reextract` bei ingest; Antwort `ReportRawMetadata`.
 
 ### AD-3 — Ein Schema und eigene Rollen pro Service [ADOPTED]
 
 - **Binds:** all
 - **Prevents:** Ein Service ändert fremde Tabellen direkt.
-- **Rule:** Gemeinsamer PostgreSQL-Cluster; jeder Service hat ein eigenes Schema. Eine Owner-Rolle fährt nur Migrationen; die Laufzeitrolle ist nicht Eigentümerin der Tabellen und schreibt nur ins eigene Schema. Fremdzugriff nur lesend auf ausdrücklich veröffentlichte Views (`security_invoker = true`) oder per gRPC.
+- **Rule:** Gemeinsamer PostgreSQL-Cluster; jeder Service hat ein eigenes Schema. Eine Owner-Rolle fährt nur Migrationen; die Laufzeitrolle ist nicht Eigentümerin der Tabellen und schreibt nur ins eigene Schema. Fremdzugriff nur per gRPC oder lesend auf ausdrücklich veröffentlichte Views. Views über RLS-Tabellen tragen `security_invoker = true` und werden fremden Rollen nicht freigegeben. Betriebs-Views (AD-16) laufen mit Rechten des Eigentümers, enthalten nur Spalten nach AD-44, und fremde Rollen erhalten `SELECT` nur auf die View, nie auf die Basistabelle; die Grants stehen in den Migrationen des Besitzers.
 
 ### AD-4 — UUIDv7 für alle grenzüberschreitenden IDs [ADOPTED]
 
@@ -136,7 +135,12 @@ Keine eigenen Services für public, admin/monitoring oder audit: öffentliche Ga
 
 - **Binds:** all
 - **Prevents:** Hängende Requests; uneinheitliche Fehlerabbildung.
-- **Rule:** Services liefern Standard-gRPC-Statuscodes; nur api übersetzt in HTTP und den Envelope (AD-29); gRPC-Details werden nie nach außen gereicht. api setzt pro Request eine Deadline aus dem Leistungsbudget; jeder Service gibt sie weiter.
+- **Rule:**
+  - Services liefern Standard-gRPC-Statuscodes; nur api übersetzt in HTTP und den Envelope (AD-29); gRPC-Details werden nie nach außen gereicht. api setzt pro Request eine Deadline aus dem Leistungsbudget; jeder Service gibt sie weiter.
+  - `service-core` liefert die einzige Client- und Server-Schicht: Sie gibt die verbleibende Zeit weiter, setzt `statement_timeout` je Transaktion höchstens auf diesen Rest und meldet Zeitablauf auf beiden Seiten als `DEADLINE_EXCEEDED`, nie als `CANCELLED` (tonic-Vorgabe). Aufrufe ohne eingehende Deadline (Relay, `Confirm`, `Report*`) nutzen einen Standardwert aus der Konfiguration.
+  - Wiederholbar sind nur `UNAVAILABLE`, `DEADLINE_EXCEEDED`, `CANCELLED`, `ABORTED` und `RESOURCE_EXHAUSTED`; alle anderen Codes sind für Job und Outbox endgültig. Die api wiederholt nur lesende Methoden.
+  - Ändernde Handler sind an jedem `await` abbrechbar; Dateioperationen laufen in Jobs, nicht im RPC-Handler. Ausnahme ist der Upload-Stream, dessen `*.part` ingest aufräumt.
+  - Fachliche Gründe stehen als `google.rpc.ErrorInfo.reason` in den Statusdetails, Werte aus einem Enum in `flagme.common.v1`; die Zuordnung Grund → Envelope-`code` liegt in `contracts/` und wird in CI auf Vollständigkeit geprüft.
 
 ### AD-12 — Ableitungen nur über signierte, ablaufende URLs [ADOPTED]
 
@@ -179,7 +183,10 @@ Keine eigenen Services für public, admin/monitoring oder audit: öffentliche Ga
 
 - **Binds:** R13, R23
 - **Prevents:** Pro Service eigener Job-Dialekt.
-- **Rule:** Jede Queue hat die Zustände `queued | running | retry_wait | succeeded | failed`, Versuchszähler, Fehlercode, Backoff und Priorität und veröffentlicht eine View in der Form aus `contracts/jobs/`. Holen per `FOR UPDATE SKIP LOCKED`, Wecken per `LISTEN/NOTIFY`. Die C++-Bibliothek ist nur eine Implementierung.
+- **Rule:**
+  - Jede Queue hat die Zustände `queued | running | retry_wait | succeeded | failed`, Versuchszähler, Fehlercode, Backoff und Priorität und veröffentlicht eine View in der Form aus `contracts/jobs/`. Holen per `FOR UPDATE SKIP LOCKED`, Wecken per `LISTEN/NOTIFY`. Alle Rust-Services nutzen die Implementierung aus `service-core`; Vertrag bleibt die View.
+  - Holen und Bearbeiten sind getrennte Transaktionen: Der Worker setzt `running` mit `lease_until` und Lauf-Token, committet, verlängert während der Arbeit und schließt nur mit gültigem Token ab. Abgelaufene Leases gehen nach `retry_wait` und zählen als Versuch. Es gilt die DB-Uhr.
+  - `NOTIFY` beschleunigt nur; jeder Worker fragt zusätzlich regelmäßig ab.
 
 ### AD-17 — Import-Priorität im Betriebssystem [ADOPTED]
 
@@ -230,17 +237,22 @@ Keine eigenen Services für public, admin/monitoring oder audit: öffentliche Ga
 | **S (Einstieg)** | 4 Kerne, 8 GB | Ziele ohne laufenden Import plausibel | ~3.000–4.000/h, 1–2 media-Worker | Erstimport 200.000 ≈ 2–3 Tage; während Import können p95-Ziele reißen |
 | **XS** | 4 Kerne, 4 GB | nur bis ~200–300 Tsd. Bilder | ~2.000–3.000/h, 1 media-Worker | Swap-Gefahr bei großen HEIC/TIFF; für 1 Mio. nicht empfohlen |
 
-### AD-23 — Sprachneutrale Verträge [ADOPTED]
+### AD-23 — Sprachen und sprachneutrale Verträge [ADOPTED]
 
 - **Binds:** all
-- **Prevents:** Ein Rust- oder Go-Service baut an den gemeinsamen Konventionen vorbei.
-- **Rule:** Eine Komponente darf C++23, Rust oder Go sein, wenn sie erfüllt: gRPC/Protobuf aus `contracts/proto/` über UDS; systemd-Unit mit Socket Activation und gRPC Health; eigenes Schema und Rollen; Job-Form nach AD-16; Methodenrechte nach AD-38; JSON-Logs und OTel nach den Conventions; Geheimnisse nach AD-26.
+- **Prevents:** Sprachmix ohne Regel; ein Service baut an den gemeinsamen Konventionen vorbei; mehrere Implementierungen von `service-core`.
+- **Rule:**
+  - Rust ist die Sprache aller Services: `api`, `iam`, `catalog`, `ingest`, `media`, `geocoder`, `webauthn`. C++23 ist die Ausnahme und in V1 nur für den Metadaten-Hilfsprozess (AD-52) zugelassen; jede weitere braucht ein eigenes AD, in Sicherheitsbereichen nur, wenn Rust nicht geht, in leistungskritischen mit Messung. Go ist nur für `backup-adapter` und Werkzeuge außerhalb der Laufzeit erlaubt. Die Sprachregel gilt für den `flagme`-Container, nicht für Frontends (AD-49).
+  - Jeder Service erfüllt unabhängig von der Sprache: gRPC/Protobuf aus `contracts/proto/` über UDS; systemd-Unit mit Socket Activation und gRPC Health; eigenes Schema, Rollen und Job-Form nach AD-16, sofern er Daten besitzt; Methodenrechte nach AD-38; JSON-Logs und OTel nach den Conventions; Geheimnisse nach AD-26.
+  - `backup-adapter` ist reiner gRPC-Client ohne Socket, Health und Schema. Er erfüllt Deadlines, Logs und Geheimnisse nach den Verträgen in `contracts/` und besteht einen gemeinsamen Vertragstest gegen catalog, der für jeden Hosting-Adapter gilt.
 
 ### AD-24 — WebAuthn-Prüfung zustandslos in Rust [ADOPTED]
 
 - **Binds:** R2
 - **Prevents:** Sicherheitskritischer Eigenbau; zweiter Besitzer von Credentials.
-- **Rule:** `webauthn` (Rust, webauthn-rs) prüft Registrierung und Assertion und liefert nur das Ergebnis. Credentials und Challenges besitzt iam und übergibt sie je Aufruf. Attestation „none“ genügt.
+- **Rule:**
+  - `webauthn` (Rust, webauthn-rs) prüft Registrierung und Assertion und liefert nur das Ergebnis. Credentials und Challenges besitzt iam und übergibt sie je Aufruf. Attestation „none“ genügt.
+  - iam speichert den Zwischenstand (webauthn-rs, `danger-allow-state-serialisation`) nur serverseitig als undurchsichtigen Wert mit kurzer Frist, an Konto und Vorgang gebunden, und löscht ihn beim ersten Einlösen atomar. Der nach der Prüfung geänderte Credential-Stand geht an iam zurück.
 
 ### AD-25 — Laufzeit: drei Podman-Container [ADOPTED]
 
@@ -252,7 +264,11 @@ Keine eigenen Services für public, admin/monitoring oder audit: öffentliche Ga
 
 - **Binds:** all
 - **Prevents:** Geheimnisse in Klartext-Konfiguration oder im Repo.
-- **Rule:** DB-Passwörter liegen in einer mit XChaCha20-Poly1305 (libsodium) verschlüsselten Datei im Volume; Geocoding-API-Keys liegen ebenso verschlüsselt im Schema `geocoder` (AD-50). Drei Podman-Secrets: `config-key` (Konfig-Datei), `geocoder-key` (API-Keys) und `url-hmac-key` (AD-12). Jeder Chiffretext trägt `key_id` und ist an Tabelle und Zeilen-ID gebunden (AAD); alte Schlüssel bleiben über das PITR-Fenster gesichert. Neustart ohne Passworteingabe. Schlüssel werden getrennt vom Host gesichert, damit ein Restore auf leerem Host möglich ist.
+- **Rule:**
+  - Je Service und Rolle gibt es eine eigene, mit XChaCha20-Poly1305 verschlüsselte Konfig-Datei und ein eigenes Podman-Secret `config-key-<service>`, beide nur für den Unix-User lesbar, der sie braucht. Zugangsdaten der Owner-Rollen liegen getrennt und sind für keinen Laufzeit-User lesbar.
+  - Geocoding-API-Keys liegen verschlüsselt im Schema `geocoder` (Secret `geocoder-key`, AD-50), TOTP-Geheimnisse verschlüsselt im Schema `iam` (Secret `iam-key`). Der Cursor-Schlüssel (AD-31) liegt in der Konfig-Datei der api. `url-hmac-key` gehört catalog und h2o (AD-12).
+  - Jeder Chiffretext trägt `key_id` und ist per AAD gebunden: in der DB an Tabelle und Zeilen-ID, in Dateien an `<service>/<eintrag>`. Das Dateiformat ist Vertrag in `contracts/config/` mit Formatversion und Testvektoren; Leser unterstützen die aktuelle und die vorige Version.
+  - Alte Schlüssel bleiben über das PITR-Fenster gesichert. Neustart ohne Passworteingabe. Schlüssel und das nur lesende GHCR-Token werden getrennt vom Host gesichert, damit ein Restore auf leerem Host möglich ist.
 
 ### AD-27 — Backup-Vertrag [ADOPTED]
 
@@ -260,14 +276,18 @@ Keine eigenen Services für public, admin/monitoring oder audit: öffentliche Ga
 - **Prevents:** Jedes Hosting interpretiert RPO 0 anders; ungesicherte Originale bleiben unbemerkt.
 - **Rule:**
   - Der `backup-adapter` ist eine eigene Unit mit eigenem Unix-User und ruft nur `catalog.ReportBackup`. catalog führt je Original „gesichert bis T“; die Admin-Ansicht warnt bei ungesicherten Originalen. Ob der Import auf die Sicherung wartet, ist Einstellung des Hosting-Profils.
-  - Pflichten jedes Adapters: Originale, DB mit PITR (WAL-Archiv), Privacy-Ledger (AD-45) und Podman-Secrets sichern; Aufbewahrung nach endgültigem Löschen 90 Tage; dokumentierter, getesteter Restore auf leeren Host mit SHA256-Prüfung aller Originale.
+  - Pflichten jedes Adapters: Originale, DB mit PITR (WAL-Archiv), Privacy-Ledger (AD-45), Podman-Secrets sowie Manifest und Images des laufenden Releases sichern; Aufbewahrung nach endgültigem Löschen 90 Tage; dokumentierter, getesteter Restore auf leeren Host mit SHA256-Prüfung aller Originale.
   - „Restore fertig“ (≤ 24 h) = DB + Originale + Privacy-Ledger. Ableitungen werden nicht gesichert, sondern danach im Hintergrund neu erzeugt; bis dahin zeigen Raster und Galerie Platzhalter.
+  - `ReportBackup` meldet je Lauf und Gegenstand (`originals | db | ledger`): Lauf-ID, `snapshot_started_at`, Ergebnis und Ausnahmen (SHA256, in Seiten). Ein Original gilt als gesichert, wenn es vor `snapshot_started_at` bestätigt wurde, der Lauf vollständig ist und es keine Ausnahme ist. Wiederholte Meldungen derselben Lauf-ID ändern nichts. Bleibt eine Meldung länger als die konfigurierte Frist aus, warnt catalog.
 
 ### AD-28 — Migrationen nur Expand/Contract
 
 - **Binds:** all
 - **Prevents:** Ausfall beim Neustart einzelner Services mit gemischten Versionen.
-- **Rule:** Schemaänderungen erst additiv, dann umstellen, Altes erst in einem späteren Release entfernen. Proto- und `.fbs`-Änderungen innerhalb einer Version nur additiv (AD-34).
+- **Rule:**
+  - Schemaänderungen erst additiv, dann umstellen, Altes erst in einem späteren Release entfernen. Proto- und `.fbs`-Änderungen innerhalb einer Version nur additiv (AD-34).
+  - Alle Services mit Schema nutzen `sqlx migrate` in einer eigenen Oneshot-Unit mit der Owner-Rolle vor dem Neustart, nie im Dienst. Die Historie liegt im eigenen Schema. Ein Service prüft beim Start nur die Mindestversion und startet auch gegen ein neueres Schema.
+  - Rollen, Schemata und Erweiterungen legt nur die Cluster-Einrichtung in `deploy/` an.
 
 ### AD-29 — REST-API mit einheitlichem Envelope [ADOPTED]
 
@@ -279,7 +299,7 @@ Keine eigenen Services für public, admin/monitoring oder audit: öffentliche Ga
 
 - **Binds:** R19, R20, R21, R22
 - **Prevents:** Zwei Datenformen für dieselbe Ressource; FlatBuffers wandern nach innen; verborgene Felder erscheinen als Default-Werte.
-- **Rule:** Bilddaten liefert die api bei `Accept: application/x-flatbuffers` binär, sonst als JSON mit denselben Feldern. Fehler immer im JSON-Envelope. Das `.fbs`-Schema ist Vertrag der api. Felder außerhalb der Sicht des Principal fehlen (optionale Skalare, fehlende Tabellen; im JSON fehlt der Schlüssel). Intern keine FlatBuffers.
+- **Rule:** Bilddaten liefert die api bei `Accept: application/x-flatbuffers` binär, sonst als JSON mit denselben Feldern. Fehler immer im JSON-Envelope. Das `.fbs`-Schema ist Vertrag der api. Felder außerhalb der Sicht des Principal fehlen (optionale Skalare, fehlende Tabellen; im JSON fehlt der Schlüssel). Intern keine FlatBuffers; die api nimmt keine FlatBuffers entgegen.
 
 ### AD-31 — Cursor-Pagination für Bildsammlungen [ADOPTED]
 
@@ -297,28 +317,33 @@ Keine eigenen Services für public, admin/monitoring oder audit: öffentliche Ga
 
 - **Binds:** R8, R20
 - **Prevents:** Live-Clustering, das bei 1 Mio. die 300 ms sprengt; öffentliche Cluster verraten exakte Orte.
-- **Rule:** catalog speichert je Ort einen Quadkey bis Zoom ~18; Cluster = Gruppierung über das Präfix der Zoomstufe, unter RLS. Radius-, Polygon- und BBox-Suche über PostGIS `GEOGRAPHY(Point,4326)` mit GiST-Index. Für den anonymen Principal nur über `pub_quadkey`/`pub_point` (AD-40).
+- **Rule:** catalog speichert je Ort einen Quadkey bis Zoom ~18; Cluster = Gruppierung über das Präfix der Zoomstufe, unter RLS. Radius-, Polygon- und BBox-Suche grenzen zuerst über Quadkey-Bereiche (B-Tree) ein und filtern dann exakt mit PostGIS `GEOGRAPHY(Point,4326)`, weil PostGIS-Operatoren nicht `LEAKPROOF` sind und ihr Index unter RLS nicht greift (AD-39). Für den anonymen Principal nur über `pub_quadkey`/`pub_point` (AD-40).
 
 ### AD-34 — Verträge im Haupt-Repo [ADOPTED]
 
 - **Binds:** all
 - **Prevents:** Jedes Service-Repo hält eine eigene Kopie der Verträge.
-- **Rule:** Das Haupt-Repo `flag-me_gallery` hält Doku, Architektur und `contracts/` (`proto/flagme/<service>/v1/` mit `access.yaml`, `fbs/`, `openapi/`, `jobs/`, `permissions/`). Paket `flagme.<service>.v1`; brechende Änderungen nur als `v2` daneben, `buf breaking` in CI. Service-Repos, gemeinsame Bibliotheken und das Web-Frontend sind eigene Repos namens `flagme-<name>` (z. B. `flagme-api`, `flagme-service-core`, `flagme-web`), lokal als vom Haupt-Repo ignorierte Ordner, und binden Verträge über einen festen Git-Tag.
+- **Rule:**
+  - Das Haupt-Repo `flag-me_gallery` hält Doku, Architektur und `contracts/` (`proto/flagme/<service>/v1/` mit `access.yaml`, `fbs/`, `openapi/`, `jobs/`, `permissions/`, `config/`, `rust/`). Paket `flagme.<service>.v1`; brechende Änderungen nur als `v2` daneben, `buf breaking` in CI. Service-Repos, gemeinsame Bibliotheken und das Web-Frontend sind eigene Repos namens `flagme-<name>` (z. B. `flagme-api`, `flagme-service-core`, `flagme-web`), lokal als vom Haupt-Repo ignorierte Ordner, und binden Verträge über einen festen Git-Tag.
+  - Mehrfach genutzte Messages (`Principal`, Fehlergründe) liegen in `flagme.common.v1`. Der Rust-Code aller Protos entsteht einmal, als Crate `flagme-contracts` im Haupt-Repo mit dem Vertrags-Tag; `service-core` und Services binden sie und generieren nicht selbst. C++ (AD-52) und Go generieren aus demselben Tag.
+  - `.fbs`: neue Felder nur am Tabellenende; CI prüft mit `flatc --conform` gegen den letzten Tag.
 
 ### AD-35 — Audit gehört der api [ADOPTED]
 
 - **Binds:** Sicherheit (Audit Logging)
 - **Prevents:** Zwei Audit-Mechanismen.
-- **Rule:** Audit läuft als api-Plugin (Basis `drogon_audit_plugin`, ohne FK auf `users`) in das Schema `audit`, Besitzer api; Inhalt nach AD-44.
+- **Rule:** Audit ist ein Modul der api (ohne FK auf `users`) in das Schema `audit`, Besitzer api; Inhalt nach AD-44.
 
-### AD-36 — Toolchain und Wiederverwendung [ADOPTED]
+### AD-36 — Toolchain und Bibliotheken [ADOPTED]
 
-- **Binds:** all C++-Komponenten
-- **Prevents:** Gemischte Sprachstandards; Übernahme verworfener Snippet-Teile; Metadaten in Ableitungen.
+- **Binds:** alle Services, `libs/service-core`
+- **Prevents:** Verschiedene Web-, gRPC- oder DB-Stacks je Service; doppelte Grundfunktionen; Metadaten in Ableitungen.
 - **Rule:**
-  - C++23 (auch für `drogon_auth`, das auf C++26 steht), Conan 2, CMake-Presets; Abhängigkeiten, die ConanCenter zu alt führt, über eigene Rezepte. gRPC mit `with_libsystemd=True`.
-  - Snippets: `drogon_auth` → Basis iam (ohne Passwort-Login und SQLite); `drogon_audit_plugin` → api; `geocoding` → Bibliothek in geocoder, umgebaut auf DB-Kontingente, Sekundentakt, typisierte Fehler mit `retry_after` und Keys ohne Klartext in URLs/Logs (AD-50, AD-51); `photo_indexer` → Exiv2-Extraktion in ingest und Benchmark (ohne FlatBuffers); `img2avif` und `web-gallery_backend_h2o-drogon` → nur Referenz; `rz-gallery_*`, `crow_*`, `qt_*`, `web-gallery_worker` → nicht.
-  - media erzeugt AVIF über libvips `heifsave` (libheif); es speichert ohne Metadaten (EXIF-Orientierung vorher angewendet, nur ICC zulässig) und schreibt danach nur das Copyright-Feld; ein CI-Test prüft jede Größe aller sechs Eingabeformate.
+  - Rust stable, Edition 2024; Toolchain und Versionen von `tokio`, `tonic`, `prost` und `sqlx` gibt `service-core` vor, `rust-toolchain.toml` und `Cargo.lock` sind in jedem Repo committet. `unsafe` nur in gekapselten FFI-Modulen mit Begründung.
+  - Alle Rust-Services nutzen `tokio` und `tonic`/`prost`, Services mit Schema `sqlx` mit `tls-native-tls` (rustls braucht Lizenzen außerhalb von `deny.toml`); die api nutzt `axum`. `service-core` ist eine Rust-Bibliothek und einzige Quelle für Socket Activation, Peer-Credential-Prüfung (AD-38), Health, JSON-Logs, OTel, Geheimnisse (AD-26), Deadlines und Fehlerabbildung (AD-11), Principal-Übernahme (AD-8), `requestId`-Weitergabe, Job-Queue und Outbox-Relay (AD-15, AD-16).
+  - Die früheren C++-Snippets sind keine Codebasis; ihre Funktionen werden in Rust neu gebaut.
+  - media erzeugt AVIF über libvips `heifsave` (libheif) per Rust-Binding, gekapselt in einem Modul. Es wendet die Orientierung an, entfernt im Speicher alle EXIF-, XMP- und IPTC-Felder, setzt das Copyright-Feld und speichert in einem Schritt mit `keep = EXIF|ICC`. Zulässig sind nur Copyright, ICC und die technischen Pflichtfelder von libvips (feste Liste im CI-Test); der Test prüft jede Größe aller sechs Eingabeformate.
+  - media dekodiert fremde Dateien: kein Egress, `originals/` nur lesend, Schreibrecht nur auf `derivatives/`, nur die Loader der sechs Formate. Dekodieren und Kodieren laufen in einem Kindprozess nach AD-53.
 
 ### AD-37 — PostgreSQL 18 als Startversion [ADOPTED]
 
@@ -330,13 +355,18 @@ Keine eigenen Services für public, admin/monitoring oder audit: öffentliche Ga
 
 - **Binds:** all
 - **Prevents:** Ein kompromittierter media- oder ingest-Prozess ruft catalog mit gefälschtem Principal auf.
-- **Rule:** Jeder Service liest pro Verbindung `SO_PEERCRED` und prüft jede Methode gegen die Allow-Liste in `access.yaml` (AD-34). Ein Principal wird nur von der uid der api angenommen. Service-Aufrufe (`Reserve`, `Confirm`, `Report*`) tragen keinen Principal, sondern die Service-Identität aus der uid.
+- **Rule:** Jeder Service liest pro Verbindung `SO_PEERCRED` und prüft jede Methode gegen die Allow-Liste in `access.yaml` (AD-34). Ein Principal wird nur von der uid der api angenommen. Service-Aufrufe (`Reserve`, `Confirm`, `Report*`) tragen keinen Principal, sondern die Service-Identität aus der uid, nie aus gRPC-Metadaten.
 
 ### AD-39 — RLS-Härtung
 
 - **Binds:** R4, R5, R29
 - **Prevents:** RLS greift nicht (Tabellen-Owner, Views, fehlender Principal, Pflege-Bypass).
-- **Rule:** catalog hat `catalog_owner` (nur Migrationen), `catalog_app` (`NOBYPASSRLS`, nicht Owner), `catalog_maint` (Pflege der Publikumsspalten, eigener Pool, nie für Leseantworten). Alle Bild-, Mitgliedschafts- und Album-Tabellen haben `ENABLE` und `FORCE ROW LEVEL SECURITY`. Policies scheitern geschlossen: fehlt `gg.principal`, sieht die Abfrage nichts. Jede Leseabfrage läuft in einer expliziten Transaktion mit `set_config(..., true)`. CI-Test: Abfrage ohne Principal liefert 0 Zeilen.
+- **Rule:**
+  - catalog hat `catalog_owner` (nur Migrationen), `catalog_app` (`NOBYPASSRLS`, nicht Owner), `catalog_maint` (Pflege der Publikumsspalten, eigene Policies statt `BYPASSRLS`, nie für Leseantworten). Alle Bild-, Mitgliedschafts- und Album-Tabellen haben `ENABLE` und `FORCE ROW LEVEL SECURITY`. Policies scheitern geschlossen: fehlt `gg.principal`, sieht die Abfrage nichts. Jede Leseabfrage läuft in einer expliziten Transaktion mit `set_config(..., true)`. CI-Test: Abfrage ohne Principal liefert 0 Zeilen.
+  - Synchrone Neuberechnung (AD-42) läuft auf der Verbindung und in der Transaktion von `catalog_app` über `SECURITY DEFINER`-Funktionen mit festem `search_path`, Eigentümer `catalog_maint`. Ein eigener Pool von `catalog_maint` dient nur dem Prüfjob und nachlaufenden Erweiterungen.
+  - Service-Aufrufe (AD-38) setzen `gg.principal` auf `kind = service` mit dem Namen aus der uid; je Service gibt es Policies nur für die Zeilen und Befehle seiner Methoden.
+  - `gg.principal` hat genau eine JSON-Form (`kind = user | anon | service`, `user_id`, `group_ids`, `permissions`, `service`). NULL und leerer String gelten als fehlend; anonym ist immer ausdrücklich `kind = anon`. Nur eine Funktion in catalog öffnet Transaktionen auf RLS-Tabellen und verlangt den Principal als Argument. Der CI-Test läuft auch auf einer wiederverwendeten Verbindung.
+  - Leseabfragen nutzen für den Indexzugriff nur `LEAKPROOF`-Operatoren; CI prüft die Pläne unter `catalog_app`.
 
 ### AD-40 — Öffentliche Projektion materialisiert
 
@@ -390,7 +420,11 @@ Keine eigenen Services für public, admin/monitoring oder audit: öffentliche Ga
 
 - **Binds:** all, epic-plattform-zugang
 - **Prevents:** Ein Container-Image aus zufälligen Ständen getrennter Repos; Umgebungen mit abweichendem Aufbau.
-- **Rule:** Umgebungen `dev`, `bench` (Hardware-Profil, Testbestand) und `prod` sind gleich aufgebaut und unterscheiden sich nur in Konfiguration und Profil. Jedes Repo hat CI mit Build, Tests und (für Verträge) `buf breaking`. Ein Release-Manifest im Haupt-Repo pinnt je Release den Tag jedes Service-Repos, der Verträge und des Web-Builds; nur aus ihm wird das `flagme`-Image gebaut.
+- **Rule:**
+  - Umgebungen `bench` (Hardware-Profil, Testbestand) und `prod` laufen auf Linux in Containern (AD-25), sind gleich aufgebaut und unterscheiden sich nur in Konfiguration und Profil. `dev` läuft nativ auf macOS nach AD-54. Jedes Repo hat CI mit Build, Tests und (für Verträge) `buf breaking`. Ein Release-Manifest im Haupt-Repo pinnt je Release den Tag jedes Service-Repos, von `service-core`, der Verträge und des Web-Builds sowie alle drei Images per Digest; nur aus ihm wird gebaut. Die Images liegen privat in GHCR.
+  - Alle Rust-Binaries eines Releases nutzen dieselbe Version von `flagme-contracts` und `service-core`; CI prüft das an den `Cargo.lock`-Dateien.
+  - Auch der Austausch einzelner Services (AD-25) folgt einem neuen Manifest. Binaries entstehen im Builder-Image des Basis-Images und liegen in einem Volume je Release, damit ein Neustart denselben Stand startet; der Empfänger wird vor dem Aufrufer getauscht. Neue native Bibliotheken sind ein Basis-Update.
+  - H2O hat keine Releases: Seine Sicherheitsmeldungen werden regelmäßig geprüft und der Commit nachgezogen. CI prüft Rust-Abhängigkeiten mit `cargo-audit`.
 
 ### AD-49 — Ein Vertrag für alle Frontends [ADOPTED]
 
@@ -400,12 +434,12 @@ Keine eigenen Services für public, admin/monitoring oder audit: öffentliche Ga
 
 ### AD-50 — Geocoder-Konfiguration in der DB, SCS-fähig [ADOPTED]
 
-- **Binds:** R17, R18, epic-ort-karte, epic-datensicherheit-betrieb
+- **Binds:** R17, R18, R32, epic-ort-karte, epic-datensicherheit-betrieb
 - **Prevents:** Kontingentzähler in Dateien, die parallele Worker überschreiben; überschrittene Anbieterlimits; eine zweite HTTP-Oberfläche neben der api; Bilder, die nach einem Anbieterausfall dauerhaft ohne Ort bleiben.
 - **Rule:**
   - Provider-Liste (Reihenfolge, aktiv, Rate-Limit pro Sekunde, Tageslimit, Reset-Zeitpunkt), Kontingentzähler und API-Keys liegen im Schema `geocoder`, nicht in einer Konfig-Datei. Zähler und Takt werden atomar in der DB über alle Worker geprüft und gezählt (z. B. Nominatim 1 Abfrage/s).
   - Der Abruf folgt der konfigurierten Reihenfolge; bei erreichtem Limit, Ausfall oder Nichterreichbarkeit wird der nächste aktive Provider genutzt.
-  - API-Keys sind mit XChaCha20-Poly1305 verschlüsselt, Schlüssel als Podman-Secret (AD-26). Sie erscheinen nie in Logs, Views oder Antworten; die Admin-Schnittstelle meldet nur, ob ein Key gesetzt ist.
+  - API-Keys sind mit XChaCha20-Poly1305 verschlüsselt, Schlüssel als Podman-Secret (AD-26). Sie erscheinen nie in Logs, Traces, Fehlertexten, Views oder Antworten, und Anbieter-URLs werden nur ohne Query-String aufgezeichnet; die Admin-Schnittstelle meldet nur, ob ein Key gesetzt ist.
   - Konfigurationsänderungen wirken ohne Neustart (`LISTEN/NOTIFY`) und sind Audit-Ereignis (AD-47).
   - geocoder besitzt Daten, Regeln und Validierung der Konfiguration und bietet dafür eine gRPC-Admin-Schnittstelle; er prüft `system.admin` selbst (AD-10). Die Web-Konfiguration ist ein Modul der Angular-Admin-Oberfläche über die api; geocoder hat keine eigene HTTP-Oberfläche.
   - Sind alle Provider erschöpft oder nicht erreichbar, geht der Job nach `retry_wait` bis zum frühesten Kontingent-Reset und wird nie `failed`; `failed` nur bei ungültigen Koordinaten. Bis zum Erfolg gilt der Ort aus dem Ordner („ungefähr“) bzw. „Ort fehlt“ (AD-6).
@@ -418,10 +452,43 @@ Keine eigenen Services für public, admin/monitoring oder audit: öffentliche Ga
   - **Aufrufe:** api ruft in geocoder nur `Admin/*` (mit Principal, `system.admin` aus `contracts/permissions/`) und Health; `Submit`/`Delete` nur von der uid von catalog (AD-38).
   - **Ergebnisform:** geocoder normalisiert auf `flagme.geocoder.v1.Location`: je Ebene kanonischer Schlüssel (ISO 3166-1/-2, darunter anbieterunabhängig) und Namen je konfigurierter Sprache; die Abbildung der Ebene „Region“ macht geocoder; die Anbieter-ID ist nur Herkunftsinfo. catalog vergibt Orts-UUIDs nur über den kanonischen Schlüssel.
   - **Endzustände:** `FOUND | NO_RESULT | INVALID_INPUT | DEFERRED`. Die ersten drei sind terminal und werden per `ReportLocation` gemeldet (catalog → Ort, „Ort fehlt“ bzw. Prüfliste); nur `DEFERRED` geht nach `retry_wait`. catalog prüft Koordinaten vor `Submit`.
-  - **Jobs:** höchstens ein offener Job je `image_id`; ein höherer `geo_rev` ersetzt ihn; `Delete` wirkt in jedem Zustand. `QUOTA_EXHAUSTED` zählt keinen Versuch und wartet bis `next_reset_at`; `PROVIDER_UNAVAILABLE` nutzt normalen Backoff ohne Obergrenze. Worker holen einen Job erst nach reserviertem Takt-Slot; Neuimporte vor Bestand.
+  - **Jobs:** höchstens ein offener Job je `image_id`; ein höherer `geo_rev` ersetzt ihn; `Delete` wirkt in jedem Zustand. `QUOTA_EXHAUSTED` zählt keinen Versuch und wartet bis `next_reset_at`; `PROVIDER_UNAVAILABLE` nutzt normalen Backoff ohne Obergrenze; ein `Retry-After` des Anbieters gilt als Mindestwartezeit für alle Worker dieses Providers. Worker holen einen Job erst nach reserviertem Takt-Slot; Neuimporte vor Bestand.
   - **Kontingent:** Reset als IANA-Zeitzone + lokale Uhrzeit → `next_reset_at timestamptz`; es zählt nur die DB-Uhr. Slot und Kontingent werden vor dem HTTP-Aufruf in einem Statement reserviert; auch Fehlaufrufe zählen. Nach einem Restore gilt das Kontingent bis zum nächsten Reset als verbraucht.
   - **Anbieterpflichten (z. B. Nominatim):** Je Provider konfigurierbar sind Takt pro Sekunde und pro Minute, getrennt für Neuimport und Bestandslauf (Nominatim: 1/s bzw. 4/min im Bestandslauf), höchstens eine laufende Anfrage je Provider über alle Worker, ein generischer, aussagekräftiger User-Agent ohne persönliche Daten, und ein Kennzeichen „Namensnennung nötig“. Orte aus einem solchen Provider zeigen in jeder Oberfläche, auch öffentlich, die geforderte Namensnennung (OSM/ODbL).
   - **Koordinaten:** Nur geocoder hat Egress zu Anbietern. Cache-Schlüssel ist die gerundete Koordinate (Default ≈ 100 m) ohne `image_id`; nur sie geht an Anbieter. Exakte Koordinaten stehen nur in offenen Jobs, nie in Job-Views, Audit oder Traces (AD-44).
+
+### AD-52 — Metadaten-Hilfsprozess in C++23 [ADOPTED]
+
+- **Binds:** R13, R14, R16, R27, epic-import-pipeline
+- **Prevents:** Ein Fehler in einer C++-Bibliothek gibt einer präparierten Bilddatei Zugriff auf DB, Netz oder fremde Dateien; ein zweiter Extraktor mit anderer Feldabbildung.
+- **Rule:**
+  - Exiv2 läuft nur in einem kleinen C++23-Programm im Repo von ingest. Es ist kein Service: kein Socket, kein Schema, kein gRPC, keine Kante im Aufrufgraphen.
+  - Ein Prozess je Datei, kein Pool. Nur ingest startet ihn, mit leerer Umgebung und genau drei Deskriptoren: stdin = Datei (nur lesend), stdout = Ausgabe, stderr = verworfen.
+  - Der Helfer sperrt sich selbst, weil er die uid von ingest trägt: Er lädt alle Bibliotheken, setzt dann `rlimit` (Speicher, CPU), `no_new_privs` und einen seccomp-Filter als Positivliste (kein `socket`, `connect`, `open*`, `execve`, `ptrace`, `kill`) und liest erst danach das erste Byte. Gelingt eine Sperre nicht, bricht er ab. ingest überwacht Laufzeit und Ausgabegröße; `ingest.service` nutzt `OOMPolicy=continue`. Ein CI-Test im `flagme`-Container belegt Sperren und Überleben von ingest.
+  - Ausgabe ist `RawMetadata` aus `flagme.catalog.v1` (Besitzer catalog), dieselbe Message wie in `Confirm` und `ReportRawMetadata`, mit `extractor_version`, die catalog je Bild speichert. Texte sind gültiges UTF-8 ohne NUL, nicht umwandelbare Werte `bytes` mit Kennzeichen; große Binärwerte entfallen mit Vermerk; die Message bleibt unter dem gRPC-Limit. ingest prüft das als nicht vertrauenswürdig.
+  - Die Extraktion läuft vor `Reserve`. Absturz, Zeitüberschreitung oder ungültige Ausgabe → `retry_wait`, nach der Versuchsgrenze `failed`; die Datei bleibt in `uploads/`, es entsteht keine Bildzeile. Bei `Reextract` bleibt `raw` unverändert. Eine lesbare Datei ohne Metadaten ist kein Fehler (AD-7).
+
+### AD-53 — Bildverarbeitung in media im abgeschotteten Kindprozess [ADOPTED]
+
+- **Binds:** R6, R13, R31, epic-import-pipeline
+- **Prevents:** Eine Lücke in libvips, libheif oder einem Codec gibt einer präparierten Bilddatei Zugriff auf DB, Geheimnisse oder Ablage.
+- **Rule:**
+  - libvips läuft nur in einem Rust-Kindprogramm im Repo von media, nie im Serviceprozess. Es ist kein Service und keine Kante im Aufrufgraphen.
+  - Es gelten Start, Selbstsperre, Grenzen, `OOMPolicy=continue` (an `media.service`) und CI-Test wie in AD-52: ein Prozess je Original, leere Umgebung, Eingabe als lesender Deskriptor. Die Ausgabe geht in von media vorab geöffnete temporäre Dateien, eine je Größe; weitere Deskriptoren gibt es nicht.
+  - Der Serviceprozess hält DB-Zugang und Register, prüft die Ausgabe (Format, Größe, Metadaten-Erlaubnisliste nach AD-36) ohne sie zu dekodieren und benennt erst danach um (AD-13). Absturz oder Zeitüberschreitung → `retry_wait`, nach der Versuchsgrenze `failed`.
+
+### AD-54 — Entwicklungsumgebung nativ auf macOS
+
+- **Binds:** all, epic-plattform-zugang
+- **Prevents:** Jeder Service löst Unterschiede zwischen macOS und Linux anders; Dev-Erleichterungen gelangen in ein Release; Linux-Schutz gilt als geprüft, obwohl er nur auf macOS lief.
+- **Rule:**
+  - `dev` läuft ohne Container und ohne systemd auf macOS. `deploy/dev/` startet alle Services und das Web mit einem Kommando unter einem Benutzer; Sockets und Konfiguration liegen in einem von Git ignorierten Ordner.
+  - Plattformunterschiede (Socket Activation, Aufruferkennung, `openat2`, `renameat2`, Selbstsperre) liegen nur in `service-core` bzw. im jeweiligen Hilfsprogramm hinter einer Schnittstelle. Dev-Ersatz wird nur für macOS übersetzt (`cfg(target_os = "macos")`), nie per Konfiguration oder Umgebungsvariable eingeschaltet; ein Linux-Build enthält ihn nicht.
+  - Ersatz in `dev`: Der Service öffnet seinen Socket selbst. Weil alle Prozesse dieselbe uid haben, nennt der Aufrufer seinen Service-Namen als Metadatum, `access.yaml` wird trotzdem geprüft (Ausnahme zu AD-38). Schlüssel liegen als Dateien mit Modus `0600` statt als Podman-Secrets (AD-26). Die Hilfsprozesse laufen ohne Selbstsperre (Ausnahme zu AD-52, AD-53) und deshalb nur mit eigenen Testdateien.
+  - H2O läuft nicht auf dem Mac. In `dev` leitet der Angular-Dev-Server `/api` und `/health` an die api weiter; dafür öffnet sie zusätzlich einen Port nur auf `127.0.0.1` (Teil des macOS-Ersatzes). Was H2O leistet (Wartungsseite, CSP, signierte URLs, TLS), wird am H2O des Servers geprüft; seine Konfiguration liegt in `deploy/`.
+  - PostgreSQL 18 läuft auf demselben getrennten Server wie H2O mit eigener Datenbank und den Rollen aus AD-3; die Verbindung ist verschlüsselt. PostGIS und PGroonga werden erst mit dem Epic installiert, das sie braucht.
+  - `dev` nutzt `http://localhost` ohne TLS; `localhost` gilt im Browser als sicherer Kontext, daher funktionieren Passkeys (relying party `localhost`). Cookies tragen auch hier `Secure`. Alles andere aus AD-47 gilt unverändert.
+  - Nur ein Lauf auf Linux belegt AD-9, AD-25, AD-26, AD-38, AD-52 und AD-53. Diese Tests laufen in CI auf einem Linux-Runner mit systemd.
 
 ## Consistency Conventions
 
@@ -443,23 +510,33 @@ Keine eigenen Services für public, admin/monitoring oder audit: öffentliche Ga
 
 | Name | Version |
 | --- | --- |
-| C++ | C++23 (Conan 2, CMake-Presets) |
-| Drogon | 1.9.14 |
-| gRPC C++ / Protobuf | 1.85.4 (`with_libsystemd=True`) |
-| H2O | master-Commit d3e43fcf (keine Releases mehr; `WITH_MRUBY=ON`, mruby-digest) |
-| PostgreSQL | 18 |
-| PostGIS | 3.7.0 (`postgis/postgis:18-3.7`) |
-| PGroonga | 4.1.0 |
-| libvips | 8.18.7 |
-| libheif (AVIF-Encoder über libvips) | ≥ 1.23 |
+| Rust | 1.101 stable, Edition 2024 |
+| tokio | 1.55.1 |
+| axum | 0.8.9 |
+| tonic / tonic-health / tonic-prost / tonic-prost-build | 0.14.11 |
+| prost | 0.14.6 |
+| sqlx (`tls-native-tls`) | 0.9.1 |
+| webauthn-rs | 0.6.3 |
+| totp-rs | 6.0.0 |
+| chacha20poly1305 | 0.11.0 |
+| rs-vips (libvips-Binding) | 0.8.0 |
+| listenfd | 1.0.2 |
+| postgis (Rust-Crate, `sqlx-0_9`) | 1.0.1 |
+| opentelemetry / -sdk / -otlp | 0.33.1 |
+| tracing-opentelemetry | 0.34.0 |
+| C++ (nur AD-52) | C++23 (Conan 2, CMake-Presets, Protobuf-Laufzeit passend zum gepinnten `protoc`) |
+| H2O | master-Commit 52a34761 oder neuer (keine Releases mehr; `WITH_MRUBY=ON`, mruby-digest) |
+| PostgreSQL | 18, ≥ 18.7 |
+| PostGIS | 3.7.1 (Image per Digest, `postgis/postgis:18-3.7` enthielt am 2026-12-21 noch 3.7.0) |
+| PGroonga | 4.1.1 |
+| libvips | 8.18.8 |
+| libheif (AVIF-Encoder über libvips) | ≥ 1.23.7 |
 | Exiv2 | ≥ 0.28.9 |
-| libsodium | 1.0.22 |
-| Rust / webauthn-rs | 0.6.2 |
 | Angular | 22 |
 | Spartan/UI | produktiver Stand des Projekts |
 | Qt (Desktop-Client) | 6.10+ |
-| FlatBuffers (flatc + npm) | 25.9.23 |
-| Podman / Quadlet | 6.2.0 |
+| FlatBuffers (flatc, Crate und npm, gleicher Stand) | 25.9.23 |
+| Podman / Quadlet | 6.2.1 |
 
 ## Structural Seed
 
@@ -511,8 +588,10 @@ flag-me_gallery/            # Haupt-Repo
     openapi/                # REST-Vertrag + Code-Registry
     jobs/                   # Job-Form (AD-16)
     permissions/            # Berechtigungsnamen (AD-10)
+    config/                 # Format der verschlüsselten Dateien (AD-26)
+    rust/                   # Crate flagme-contracts (AD-34)
   releases/                 # Release-Manifeste (AD-48)
-  deploy/                   # Quadlets, H2O-Konfiguration
+  deploy/                   # Quadlets, H2O-Konfiguration; dev/ für macOS (AD-54)
   services/<name>/          # je eigenes Repo flagme-<name>, vom Haupt-Repo ignoriert
   libs/<name>/              # je eigenes Repo flagme-<name>, vom Haupt-Repo ignoriert
   web/                      # Angular, eigenes Repo flagme-web, vom Haupt-Repo ignoriert
@@ -525,16 +604,17 @@ flag-me_gallery/            # Haupt-Repo
 | R1, R3 Konten, Rollen, Gruppen | iam | AD-1, AD-8, AD-10, AD-47 |
 | R2 Passkey/TOTP | iam + webauthn | AD-24, AD-47 |
 | R4, R5, R29 Sichtbarkeit | catalog | AD-18–AD-20, AD-39–AD-43 |
-| R6, R31 Ableitungen, Copyright | media (+ catalog liefert Copyright) | AD-12, AD-13, AD-15, AD-36 |
+| R6, R31 Ableitungen, Copyright | media (+ catalog liefert Copyright) | AD-12, AD-13, AD-15, AD-36, AD-53 |
 | R7, R8 Positivliste, GPS-Regel | catalog | AD-40 |
 | R9–R12 Upload, Ablage, Duplikate | ingest + catalog | AD-2, AD-13, AD-46 |
 | R13 Pipeline, Job-Status | ingest, media, geocoder | AD-14–AD-16, AD-44 |
-| R14–R16, R27 Metadaten, Tags, Zeit | ingest (Extraktion) + catalog | AD-6, AD-7 |
+| R14–R16, R27 Metadaten, Tags, Zeit | ingest (Extraktion) + catalog | AD-6, AD-7, AD-52 |
 | R17, R18 Ortsmodell, Prüfliste | geocoder + catalog | AD-6, AD-15, AD-50, AD-51 |
 | R19, R20 Navigation, Karte | catalog + api | AD-33, AD-40, AD-43 |
 | R21, R22 Raster, Suche | catalog + api + web | AD-30–AD-32, AD-43 |
 | R23 Admin, Reindex, Metriken | api (Aggregation) | AD-2, AD-15, AD-16, AD-44 |
 | R24 Datensicherheit | backup-adapter + catalog | AD-27, AD-45, AD-26 |
+| R32 Geocoder-Konfiguration | geocoder + api + web | AD-26, AD-47, AD-50, AD-51 |
 | R25 Wartungsseite | h2o | AD-25, AD-45 |
 | R26 Papierkorb, endgültiges Löschen | catalog → ingest, media, geocoder | AD-5, AD-12, AD-18 |
 | R28 Ordner ≠ Album | catalog | AD-1, AD-41 |
@@ -543,13 +623,10 @@ flag-me_gallery/            # Haupt-Repo
 ## Deferred
 
 - **Desktop-Client-Anbindung (Qt):** Desktop-Epic (Initiative: später), innerhalb AD-49.
-
 - **Konkrete RPCs, Messages, REST-Ressourcen, `.fbs`-Tabellen:** entstehen in den Epics innerhalb von AD-29/30/34/38.
 - **Volles DB-Schema:** Seed; gehört dem Code des Besitzers.
-- **Migrationswerkzeug:** pro Service frei, solange AD-3, AD-28 und AD-39 gelten.
 - **Backup-Ziel und -Werkzeug:** hosting-spezifisch (AD-27).
 - **OTel-Backend hinter dem Collector:** epic-datensicherheit-betrieb; nur lokal oder mit bereinigten Daten.
-- **Image-Registry:** epic-plattform-zugang.
 - **Konkrete Provider-Liste, Startreihenfolge und Limits:** Konfiguration nach AD-50, nicht Architektur; Startwert Nominatim an erster Stelle.
 - **Abbildung der Ebene „Region“ auf den kanonischen Ortsschlüssel:** epic-ort-karte, innerhalb AD-6.
 - **Kartenkachel-Quelle:** epic-ort-karte (geht in die CSP, AD-47).
@@ -561,6 +638,9 @@ flag-me_gallery/            # Haupt-Repo
 
 ### Prüfpunkte in epic-import-pipeline
 
-- Benchmark der Profilzahlen (AD-22), Kandidat `photo_indexer`.
+- Benchmark der Profilzahlen (AD-22), einschließlich der Kosten des Hilfsprozesses je Datei (AD-52).
+- Copyright-Weg über `rs-vips` mit allen sechs Eingabeformaten (AD-36); bisher nur mit JPEG getestet.
+- Selbstsperre der Hilfsprozesse im `flagme`-Container (AD-52, AD-53), auch mit den Threads von libvips.
+- Pläne der Geo-Suche unter RLS mit `EXPLAIN` (AD-33, AD-39).
 - Socket Activation mehrerer Sockets in systemd im Container (AD-25).
 - Metadatenfreiheit der Ableitungen (AD-36).

@@ -16,7 +16,7 @@ risk: high
 
 ## Description
 
-Plattform-Baseline zuerst: die drei Podman-Container `h2o` (H2O-Master mit mruby, TLS 1.3, HTTP/2/3, CSP, Wartungsseite), `flagme` (systemd mit den Services `api`, `iam` und `webauthn`, je eigener Unit, Unix-User und Socket mit Socket Activation) und `postgresql` (PG 18 + PostGIS + PGroonga), die gemeinsame Bibliothek `libs/service-core`, die Verträge unter `contracts/`, die Angular-Shell mit Spartan/UI, CI in jedem Repo, ein Release-Manifest und ein Image in GHCR, ausgerollt auf eine dev-Umgebung, die wie prod aufgebaut ist. Darauf legt ein Bootstrap-Kommando den ersten Admin an, der Admin pflegt Konten, Rollen und Gruppen in der Admin-Oberfläche, Mitglieder richten über einen Einmal-Link Passkey und TOTP ein und melden sich damit an, und ist die api nicht erreichbar, zeigt H2O die Wartungsseite.
+Plattform-Baseline zuerst: die drei Podman-Container `h2o` (H2O-Master mit mruby, TLS 1.3, HTTP/2/3, CSP, Wartungsseite), `flagme` (systemd mit den Services `api`, `iam` und `webauthn`, je eigener Unit, Unix-User und Socket mit Socket Activation) und `postgresql` (PG 18 + PostGIS + PGroonga), die gemeinsame Bibliothek `libs/service-core`, die Verträge unter `contracts/`, die Angular-Shell mit Spartan/UI, CI in jedem Repo, ein Release-Manifest und ein Image in GHCR, entwickelt nativ auf macOS und am Ende des Epics auf den Server ausgerollt. Darauf legt ein Bootstrap-Kommando den ersten Admin an, der Admin pflegt Konten, Rollen und Gruppen in der Admin-Oberfläche, Mitglieder richten über einen Einmal-Link Passkey und TOTP ein und melden sich damit an, und ist die api nicht erreichbar, zeigt H2O die Wartungsseite.
 
 ## Outcome
 
@@ -35,12 +35,12 @@ Die Gruppe hat eine laufende, abgesicherte Plattform, auf der jedes Mitglied mit
 ## Constraints
 
 - Stack, Laufzeit (Podman/Quadlets, systemd-Units im `flagme`-Container, gRPC über UDS mit Socket Activation und Health), Sicherheit (TLS 1.3, CSP, XSS-/CSRF-Schutz, Rate Limiting, Audit, Sessions serverseitig ohne JWT, Cookies Secure/HttpOnly/SameSite=Strict), JSON-Logs und OTel, 99,5 % ohne Wartungsfenster: wie in der Initiative (parent Constraints).
-- Bereitstellung auf eine dev-Umgebung, aufgebaut wie prod; CI über GitHub Actions in jedem Repo, das Image liegt privat in GHCR (Decision 2026-11-21).
-- `libs/service-core` ist die gemeinsame Grundlage aller C++-Services: gRPC über UDS mit Socket Activation, Methodenrechte per `SO_PEERCRED`, JSON-Logs, OTel, Health und Geheimnisse (Decision 2026-11-21).
+- Entwickelt wird nativ auf macOS ohne Container und TLS (spine AD-54), mit PostgreSQL und H2O auf einem getrennten Server; Linux-Schutz belegt die CI. Der Rollout in Containern auf den Server schließt das Epic ab. CI über GitHub Actions in jedem Repo, das Image liegt privat in GHCR (Decision 2026-11-21, 2026-12-28).
+- `libs/service-core` ist die gemeinsame Rust-Grundlage aller Services: gRPC über UDS mit Socket Activation, Methodenrechte per `SO_PEERCRED`, Deadlines und Fehlerabbildung, JSON-Logs, OTel, Health und Geheimnisse (Decision 2026-11-21, 2026-12-28).
 
 ## Done when
 
-- Ein Commit auf main baut in CI (mit `buf breaking` für `contracts/`); ein Release-Manifest pinnt die Stände, das `flagme`-Image liegt in GHCR und läuft mit `h2o` und `postgresql` als Podman-Quadlets in der dev-Umgebung; gRPC Health über UDS meldet api, iam und webauthn gesund.
+- Ein Commit auf main baut in CI (mit `buf breaking` für `contracts/`); ein Release-Manifest pinnt die Stände, das `flagme`-Image liegt in GHCR und läuft mit `h2o` und `postgresql` als Podman-Quadlets auf dem Server; gRPC Health über UDS meldet api, iam und webauthn gesund.
 - Das Bootstrap-Kommando legt den ersten Admin an; der Admin legt ein Konto mit Rolle und Gruppe an; das Mitglied richtet über den Einmal-Link Passkey und TOTP ein und meldet sich mit jedem der beiden an; ein deaktiviertes oder gesperrtes Konto wird abgewiesen, und seine Session endet nach spätestens 60 s.
 - Eine Aktion ohne Berechtigung wird abgewiesen und im Audit-Log festgehalten; ein Service-Aufruf außerhalb des erlaubten Graphen wird abgewiesen; Cookies tragen Secure/HttpOnly/SameSite=Strict, und TLS 1.3, CSP, CSRF-Schutz und Rate Limit sind aktiv.
 - Ist die api gestoppt, liefert H2O die Wartungsseite; ein Neustart eines einzelnen Service im laufenden Container führt zu keiner Fehlerantwort.
@@ -56,7 +56,7 @@ Die Gruppe hat eine laufende, abgesicherte Plattform, auf der jedes Mitglied mit
 ## References
 
 - parent — _bmad-output/initiative-geogallery/initiative-geogallery.md, section Requirements (R1, R2, R3, R25), Constraints, Notes
-- architecture — _bmad-output/initiative-geogallery/architecture-geogallery/architecture-geogallery.md, AD-8, AD-9, AD-10, AD-11, AD-23, AD-24, AD-25, AD-26, AD-29, AD-34, AD-35, AD-36, AD-38, AD-47, AD-48, AD-49, Consistency Conventions, Stack, Structural Seed
+- architecture — _bmad-output/initiative-geogallery/architecture-geogallery/architecture-geogallery.md, AD-8, AD-9, AD-10, AD-11, AD-23, AD-24, AD-25, AD-26, AD-28, AD-29, AD-34, AD-35, AD-36, AD-38, AD-47, AD-48, AD-49, Consistency Conventions, Stack, Structural Seed
 
 ## Notes
 
@@ -66,3 +66,6 @@ Die Gruppe hat eine laufende, abgesicherte Plattform, auf der jedes Mitglied mit
 - Decision: 2026-11-22, Nutzer — der Bootstrap gibt einen neuen Link aus, solange der erste Admin keinen Faktor hat, damit ein abgelaufener erster Link die Plattform nicht aussperrt (R1).
 - Decision: 2026-11-22, Nutzer — V1 ohne E-Mail- oder Notification-Service; der Admin sieht Einrichtungslinks in der Admin-Oberfläche und gibt sie über einen eigenen Kanal weiter (R3, R5); ein Notification-Service bleibt optional für später.
 - Decision: 2026-11-22, Nutzer — Umbenennung nach der Initiative-Entscheidung vom selben Tag: Container und Image heißen `flagme`, Story 1 legt die Service-, Bibliotheks- und Web-Repos als `flagme-<name>` an; Umfang und IDs bleiben.
+- Decision: 2026-12-28, Nutzer — api, iam, webauthn und `service-core` entstehen in Rust; Drogon und die C++-Snippets entfallen. Aus der geänderten Spine folgen: je Service eigene Konfig-Datei und eigener Schlüssel, TOTP-Geheimnisse verschlüsselt, Rust-Vertragscode nur aus `flagme-contracts`, Migrationen als eigener Schritt. Umfang, IDs und Reihenfolge der Stories bleiben.
+- Decision: 2026-12-28, Nutzer — entwickelt wird auf macOS ohne Container und TLS; PostgreSQL 18.2 und H2O laufen auf einem getrennten Server. Das ersetzt die dev-Umgebung wie prod vom 2026-11-21 und den Beweis von Socket Activation und H2O-Build im Tracer.
+- Decision: 2026-12-28, Nutzer — Neuzuschnitt: Story 3 nur CI mit Linux-Tests, Story 4 nach Story 3, Story 10 ohne Edge, Story 11 nur Wartungsseite, neue Story 13 für Container, Manifest, TLS, CSP und Neustart ohne Fehlerantwort, vor dem Refactor sweep.

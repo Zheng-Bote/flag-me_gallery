@@ -103,14 +103,14 @@ footer{margin-top:3rem;padding-top:1.2rem;border-top:1px solid var(--line);font-
     <circle cx="912" cy="208" r="5" fill="var(--ochre)"/>
   </svg>
   <div class="wrap">
-    <span class="eyebrow">Architektur-Spine · Initiative · Stand 22.11.2026</span>
+    <span class="eyebrow">Architektur-Spine · Initiative · Stand 28.12.2026</span>
     <h1>FlagMe Architektur</h1>
     <p class="lede">Wie die acht Epics unabhängig voneinander gebaut werden und trotzdem zusammenpassen: wer welche Daten besitzt, wer wen aufrufen darf und warum ein privates Bild nie öffentlich wird.</p>
     <div class="facts">
       <span><b>1 Mio.</b>Bilder als Zielbestand</span>
       <span><b>7 + 1</b>Services + Backup-Adapter</span>
       <span><b>3</b>Podman-Container</span>
-      <span><b>51</b>Architekturentscheidungen</span>
+      <span><b>54</b>Architekturentscheidungen</span>
     </div>
     <nav class="toc" aria-label="Inhalt">
       <a href="#ueberblick">Überblick</a><a href="#graph">Wer ruft wen</a><a href="#weg">Weg eines Bildes</a><a href="#sicht">Sichtbarkeit</a><a href="#oeffentlich">Öffentlich</a><a href="#profile">Hardware</a><a href="#ads">Alle Entscheidungen</a><a href="#abweichungen">Abweichungen</a><a href="#stack">Stack</a>
@@ -123,7 +123,7 @@ footer{margin-top:3rem;padding-top:1.2rem;border-top:1px solid var(--line);font-
 <section id="ueberblick">
   <span class="grid-ref">A1 · ÜBERBLICK</span>
   <h2>Ein Host, drei Container, klare Besitzer</h2>
-  <p>FlagMe - The Geo Gallery läuft auf einem Linux-Host. H2O nimmt alle Anfragen an, die Drogon-API übersetzt sie, und dahinter arbeiten fachliche Services, die jeweils ihre eigenen Daten besitzen. Alle Services liegen in einem Container, in dem systemd jede Komponente als eigene Unit mit eigenem Unix-User startet.</p>
+  <p>FlagMe - The Geo Gallery läuft auf einem Linux-Host. H2O nimmt alle Anfragen an, die API übersetzt sie, und dahinter arbeiten fachliche Services in Rust, die jeweils ihre eigenen Daten besitzen. Alle Services liegen in einem Container, in dem systemd jede Komponente als eigene Unit mit eigenem Unix-User startet.</p>
   <div class="diagram"><pre class="mermaid">
 flowchart TB
   subgraph Host["Linux-Host · Podman + Quadlet"]
@@ -175,7 +175,7 @@ flowchart LR
       <tr><td class="mono">ingest</td><td>Uploads, Import-Jobs, geparkte Duplikate, Metadaten-Extraktion</td></tr>
       <tr><td class="mono">media</td><td>Ableitungen (AVIF, Vorschaubilder)</td></tr>
       <tr><td class="mono">geocoder</td><td>Geocoding-Jobs, Cache, Provider-Konfiguration mit verschlüsselten API-Keys, Kontingentzähler</td></tr>
-      <tr><td class="mono">webauthn</td><td>nichts; prüft Passkeys zustandslos (Rust)</td></tr>
+      <tr><td class="mono">webauthn</td><td>nichts; prüft Passkeys zustandslos</td></tr>
     </tbody>
   </table></div>
   <p>Jeder Service hat sein eigenes Schema in PostgreSQL und schreibt nur dort. Fremde Daten liest er höchstens über veröffentlichte Views, oder er fragt per gRPC.</p>
@@ -184,7 +184,7 @@ flowchart LR
 <section id="weg">
   <span class="grid-ref">C3 · IMPORT</span>
   <h2>Der Weg eines Bildes</h2>
-  <p>Nur der Katalog legt Bilder an. ingest reserviert zuerst den SHA256, und erst wenn der Katalog zustimmt, wird die Datei verschoben. So entstehen auch bei parallelen Workern keine Duplikate. Aufträge an media und geocoder schreibt der Katalog in derselben Transaktion in seine Outbox. Dadurch geht kein Auftrag verloren.</p>
+  <p>Nur der Katalog legt Bilder an. ingest reserviert zuerst den SHA256, und erst wenn der Katalog zustimmt, wird die Datei verschoben. So entstehen auch bei parallelen Workern keine Duplikate. Aufträge an media und geocoder schreibt der Katalog in derselben Transaktion in seine Outbox. Dadurch geht kein Auftrag verloren. Fremde Bilddateien öffnen ingest und media nur in abgeschotteten Kindprozessen ohne Netz und Datenbank.</p>
   <div class="diagram"><pre class="mermaid">
 sequenceDiagram
   participant U as uploads/
@@ -193,7 +193,7 @@ sequenceDiagram
   participant M as media
   participant G as geocoder
   U->>I: Datei fertig (.part umbenannt)
-  I->>I: SHA256, Metadaten (Exiv2)
+  I->>I: SHA256, Metadaten im abgeschotteten Hilfsprozess
   I->>C: Reserve(sha256, job)
   alt bereits vorhanden
     C-->>I: DUPLICATE → parken
@@ -313,7 +313,7 @@ sequenceDiagram
       <tr><td>Sichtbarkeit</td><td>R4/R5 „restriktivste gewinnt“</td><td>Obergrenze + Basis, Alben erweitern nur, Zurücknehmen senkt Obergrenze (AD-18, AD-19)</td></tr>
       <tr><td>Leistungsziele</td><td>auf dem Zielhost</td><td>je Hardware-Profil; S mit niedrigeren Zielen (AD-22)</td></tr>
       <tr><td>Restore ≤ 24 h</td><td>vollständig</td><td>DB + Originale + Ledger; Ableitungen laufen nach (AD-27)</td></tr>
-      <tr><td>Stack</td><td>libavif, nur C++</td><td>AVIF über libvips/libheif; Rust für WebAuthn; PGroonga, libsodium (AD-24, AD-32, AD-36)</td></tr>
+      <tr><td>Stack</td><td>C++ mit Drogon, libavif</td><td>Rust für alle Services; C++23 nur für den Exiv2-Hilfsprozess, Go nur für Backup-Adapter und Werkzeuge; AVIF über libvips/libheif; PGroonga (AD-23, AD-32, AD-36, AD-52)</td></tr>
       <tr><td>Copyright</td><td>Positivliste für alle Felder</td><td>Copyright der Ableitung ist immer öffentlich (AD-40)</td></tr>
     </tbody>
   </table></div>
@@ -322,22 +322,23 @@ sequenceDiagram
 <section id="stack">
   <span class="grid-ref">I9 · STACK</span>
   <h2>Stack</h2>
-  <p>Am 21.11.2026 gegen das Web geprüft. Der Code übernimmt die Versionen, sobald er existiert.</p>
+  <p>Am 28.12.2026 gegen das Web geprüft (außer Spartan/UI und Qt). Der Code übernimmt die Versionen, sobald er existiert.</p>
   <div class="tablebox"><table>
     <thead><tr><th>Komponente</th><th>Version</th></tr></thead>
     <tbody>
-      <tr><td>C++ · Conan 2 · CMake</td><td class="mono">C++23</td></tr>
-      <tr><td>Drogon</td><td class="mono">1.9.14</td></tr>
-      <tr><td>gRPC C++ (mit libsystemd)</td><td class="mono">1.85.4</td></tr>
-      <tr><td>H2O (mruby)</td><td class="mono">master d3e43fcf</td></tr>
-      <tr><td>PostgreSQL · PostGIS · PGroonga</td><td class="mono">18 · 3.7.0 · 4.1.0</td></tr>
-      <tr><td>libvips · libheif · Exiv2</td><td class="mono">8.18.7 · ≥ 1.23 · ≥ 0.28.9</td></tr>
-      <tr><td>libsodium (XChaCha20-Poly1305)</td><td class="mono">1.0.22</td></tr>
-      <tr><td>Rust · webauthn-rs</td><td class="mono">0.6.2</td></tr>
+      <tr><td>Rust (Edition 2024)</td><td class="mono">1.101</td></tr>
+      <tr><td>axum · tonic · prost</td><td class="mono">0.8.9 · 0.14.11 · 0.14.6</td></tr>
+      <tr><td>tokio · sqlx</td><td class="mono">1.55.1 · 0.9.1</td></tr>
+      <tr><td>webauthn-rs · totp-rs</td><td class="mono">0.6.3 · 6.0.0</td></tr>
+      <tr><td>C++ (nur Exiv2-Hilfsprozess)</td><td class="mono">C++23</td></tr>
+      <tr><td>H2O (mruby)</td><td class="mono">master 52a34761 oder neuer</td></tr>
+      <tr><td>PostgreSQL · PostGIS · PGroonga</td><td class="mono">≥ 18.7 · 3.7.1 · 4.1.1</td></tr>
+      <tr><td>libvips · rs-vips · libheif · Exiv2</td><td class="mono">8.18.8 · 0.8.0 · ≥ 1.23.7 · ≥ 0.28.9</td></tr>
+      <tr><td>chacha20poly1305 (XChaCha20-Poly1305)</td><td class="mono">0.11.0</td></tr>
       <tr><td>Angular · Spartan/UI</td><td class="mono">22 · produktiver Stand</td></tr>
       <tr><td>Qt (Desktop-Client)</td><td class="mono">6.10+</td></tr>
       <tr><td>FlatBuffers</td><td class="mono">25.9.23</td></tr>
-      <tr><td>Podman · Quadlet</td><td class="mono">6.2.0</td></tr>
+      <tr><td>Podman · Quadlet</td><td class="mono">6.2.1</td></tr>
     </tbody>
   </table></div>
 </section>
@@ -398,7 +399,7 @@ sequenceDiagram
    [8,"Principal nur von der API","Nur die API löst Sessions auf; Principal ist Pflichtfeld der Request-Message.",["plattform","alben","raster"]],
    [9,"Socket-Dateirechte","Eigener Unix-User je Service; Socket nur für erlaubte Aufrufer.",ALL],
    [10,"Rechteprüfung beim Datenbesitzer","RBAC und Besitzregeln prüft der Service, dem die Daten gehören.",["plattform","alben","pflege"]],
-   [11,"gRPC-Fehler und Deadlines","Standard-Statuscodes; nur die API übersetzt; Deadlines werden weitergereicht.",ALL],
+   [11,"gRPC-Fehler und Deadlines","Standard-Statuscodes; nur die API übersetzt; service-core reicht die verbleibende Zeit weiter.",ALL],
    [12,"Signierte, ablaufende URLs","HMAC über vollen Pfad, Revision und Ablauf; Entzug wechselt die Revision.",["import","raster","public","pflege"]],
    [13,"Storage-Layout","Uploads, geparkt, Originale (einmal geschrieben), Ableitungen mit Revision.",["import","pflege","betrieb"]],
    [14,"Eigene Job-Queue je Service","Nur der Besitzer schreibt seine Queue; Aufträge per gRPC.",["import","ort","betrieb"]],
@@ -410,20 +411,20 @@ sequenceDiagram
    [20,"Filter einmal, per RLS","Materialisierte Publikumsspalten, Row-Level Security im catalog.",["import","alben","raster","ort","public"]],
    [21,"Gemeinsamer Testbestand","Ein Generator, fester Seed, 1 Mio. Bilder über den echten Importpfad.",["import","raster","ort","betrieb"]],
    [22,"Hardware-Profile","M Referenz, S Einstieg, XS Grenzfall; nur Konfiguration unterscheidet sie.",ALL],
-   [23,"Sprachneutrale Verträge","C++23, Rust oder Go, solange alle Verträge erfüllt sind.",ALL],
+   [23,"Sprachen und Verträge","Rust für alle Services; C++23 nur als Ausnahme, Go nur für Backup-Adapter und Werkzeuge.",ALL],
    [24,"WebAuthn in Rust","Zustandslose Prüfung mit webauthn-rs; Credentials besitzt iam.",["plattform"]],
    [25,"Drei Podman-Container","h2o, flagme (systemd innen), postgresql; Updates je Service.",["plattform","betrieb"]],
-   [26,"Geheimnisse","Mit XChaCha20-Poly1305 verschlüsselte Datei; Schlüssel als Podman-Secret.",["plattform","betrieb"]],
+   [26,"Geheimnisse","Je Service eine verschlüsselte Datei und ein eigener Schlüssel als Podman-Secret; TOTP-Geheimnisse verschlüsselt in der Datenbank.",["plattform","betrieb"]],
    [27,"Backup-Vertrag","Sicherungsstatus je Original, PITR, 90 Tage; Restore = DB + Originale + Ledger.",["betrieb"]],
    [28,"Expand/Contract","Migrationen nur abwärtskompatibel.",ALL],
    [29,"REST mit Envelope","/api/v1, einheitlicher JSON-Envelope, OpenAPI-Vertrag, einheitlich 404.",["plattform","raster","alben","pflege","public","ort"]],
    [30,"FlatBuffers zum Frontend","Wahlweise binär oder JSON mit denselben Feldern; intern keine FlatBuffers.",["raster","ort","public"]],
    [31,"Cursor-Pagination","Bildsammlungen nur per opakem Cursor, nie per OFFSET.",["raster","ort","public"]],
    [32,"Suche über PGroonga","Ein Suchweg für alle Schriften; anonym nur über die öffentliche Suchspalte.",["raster","public"]],
-   [33,"Kartencluster per Quadkey","Vorberechneter Kachelschlüssel; anonym nur über öffentliche Koordinaten.",["ort","public"]],
+   [33,"Kartencluster per Quadkey","Vorberechneter Kachelschlüssel, der auch die Geo-Suche eingrenzt; anonym nur über öffentliche Koordinaten.",["ort","public"]],
    [34,"Verträge im Haupt-Repo","Haupt-Repo flag-me_gallery mit contracts/ (proto, fbs, openapi, jobs, permissions); Repos flagme-<name> binden per Tag.",ALL],
    [35,"Audit in der API","Audit-Plugin in eigenem Schema, inhaltsfrei.",["plattform","betrieb"]],
-   [36,"Toolchain und Wiederverwendung","C++23, Snippet-Übernahmen, AVIF über libvips ohne Metadaten.",ALL],
+   [36,"Toolchain und Bibliotheken","axum, tonic, sqlx und eine gemeinsame Rust-Bibliothek service-core; AVIF über libvips nur mit Copyright.",ALL],
    [37,"PostgreSQL 18","Start auf PG 18 mit PostGIS 3.7 und PGroonga; Upgrade ist Betrieb.",ALL],
    [38,"Methodenrechte per Peer-Credential","Allow-Liste je Methode; Principal nur vom Unix-User der API.",ALL],
    [39,"RLS-Härtung","Drei Rollen, FORCE RLS, ohne Principal keine Zeilen, CI-Test.",["import","alben","raster","public"]],
@@ -435,10 +436,13 @@ sequenceDiagram
    [45,"Restore wahrt Einengungen","Privacy-Ledger wird nach Restore erneut angewendet.",["betrieb","public"]],
    [46,"Upload-Herkunft","Owner aus Principal bzw. iam-Zuordnung; keine Symlinks oder Pfadtricks.",["import","plattform"]],
    [47,"Edge- und Session-Sicherheit","TLS 1.3, CSP, Cookie-Flags, kein JWT, Audit-Mindestereignisse.",["plattform"]],
-   [48,"Umgebungen, CI, Release-Manifest","dev, bench, prod gleich gebaut; Manifest pinnt alle Repo-Tags.",["plattform","betrieb"]],
+   [48,"Umgebungen, CI, Release-Manifest","bench und prod gleich gebaut, dev nach AD-54; Manifest pinnt alle Repo-Tags und Images.",["plattform","betrieb"]],
    [49,"Ein Vertrag für alle Frontends","Angular/Spartan, Qt-Desktop und künftige Clients nutzen dieselbe /api/v1.",["plattform","raster","public"]],
    [50,"Geocoder-Konfiguration in der DB","Provider-Reihenfolge, Limits und verschlüsselte API-Keys im Schema geocoder; Web-Konfiguration über die Admin-Oberfläche; erschöpft heißt später erneut versuchen.",["ort","betrieb"]],
-   [51,"Geocoder-Betriebsregeln","Kanonischer Ortsschlüssel aus geocoder, klare Endzustände, Kontingent vor dem Aufruf reserviert, nur gerundete Koordinaten verlassen den Host.",["ort","betrieb"]]
+   [51,"Geocoder-Betriebsregeln","Kanonischer Ortsschlüssel aus geocoder, klare Endzustände, Kontingent vor dem Aufruf reserviert, nur gerundete Koordinaten verlassen den Host.",["ort","betrieb"]],
+   [52,"Metadaten-Hilfsprozess","Exiv2 läuft je Datei in einem C++23-Prozess, der sich vor dem Lesen selbst sperrt.",["import"]],
+   [53,"Bildverarbeitung im Kindprozess","libvips läuft in media nur in einem abgeschotteten Rust-Prozess ohne Datenbank und Netz.",["import"]],
+   [54,"Entwicklung auf macOS","Nativ ohne Container und TLS; Linux-Schutz belegt die CI; Dev-Ersatz fehlt in jedem Linux-Build.",ALL]
   ];
   let active=null;
   const f=$("filters");

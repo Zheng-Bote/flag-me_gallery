@@ -3,20 +3,20 @@
 [[entry]]
 id = 1
 type = "story"
-title = "Tracer: Browser erreicht über H2O, api und iam die Datenbank"
-description = "Legt die Repos und Ordner an (contracts/ und deploy/ im Haupt-Repo flag-me_gallery; libs/service-core, services/api, services/iam, web/ als eigene Repos flagme-service-core, flagme-api, flagme-iam, flagme-web), baut H2O-Master mit mruby und TLS 1.3, das flagme-Image mit systemd und je einer Unit, einem Unix-User und einem Socket für api und iam (Socket Activation), den postgresql-Container mit PG 18 + PostGIS + PGroonga und dem Schema iam (DB-Zugang aus der mit XChaCha20-Poly1305 verschlüsselten Datei, Schlüssel als Podman-Secret, AD-26), alles als Podman-Quadlets in der dev-Umgebung; die Angular-Shell (Spartan/UI) zeigt den Health-Stand, den die api per gRPC über UDS bei iam abfragt. Beweist die beiden riskantesten Teile: H2O ohne Releases und mehrere Socket-aktivierte Units im Container."
-verify = "Im Browser zeigt https://<dev-host>/ die Angular-Shell mit „api: gesund, iam: gesund, db: gesund“; nach `systemctl stop iam` im Container startet die nächste Anfrage iam per Socket Activation neu und zeigt wieder „gesund“."
+title = "Tracer: Browser erreicht über api und iam die Datenbank"
+description = "Legt die Repos und Ordner an (contracts/ mit der Rust-Crate flagme-contracts und deploy/ im Haupt-Repo flag-me_gallery; Services und service-core in Rust; libs/service-core, services/api, services/iam, web/ als eigene Repos flagme-service-core, flagme-api, flagme-iam, flagme-web). Alles läuft nativ auf macOS ohne Container und TLS (AD-54): ein Kommando startet api, iam und die Angular-Shell, deren Dev-Server an die api weiterleitet; PostgreSQL 18 liegt auf einem getrennten Server mit Schema iam. Die Shell zeigt den Health-Stand, den die api per gRPC über UDS bei iam abfragt. Beweist gRPC über UDS in Rust, Verträge über getrennte Repos und die verschlüsselte DB-Verbindung."
+verify = "Im Browser zeigt http://localhost:<port>/ die Angular-Shell mit „api: gesund, iam: gesund, db: gesund“; ist iam beendet oder die Datenbank nicht erreichbar, zeigt sie den Ausfall und danach wieder „gesund“."
 covers = []
 after = []
 hitl = true
 risk = "high"
-notes = ["Person stellt die dev-Umgebung bereit, legt die GitHub-Repos an und setzt die Podman-Secrets."]
+notes = ["Person legt die GitHub-Repos an und stellt den Zugang zum PostgreSQL-Server bereit."]
 
 [[entry]]
 id = 2
 type = "story"
 title = "Erster Admin richtet seinen Passkey ein und meldet sich an"
-description = "Bootstrap-Kommando in iam legt den ersten Admin an und gibt einen Einmal-Einrichtungslink aus; über ihn registriert der Admin einen Passkey, geprüft vom neuen Rust-Service webauthn (webauthn-rs, zustandslos, Credentials und Challenges besitzt iam), und meldet sich an; iam führt die Session serverseitig, die api setzt das Cookie Secure/HttpOnly/SameSite=Strict und löst es je Request zu einem Principal auf."
+description = "Bootstrap-Kommando in iam legt den ersten Admin an und gibt einen Einmal-Einrichtungslink aus; über ihn registriert der Admin einen Passkey, geprüft vom neuen Rust-Service webauthn (webauthn-rs, zustandslos, Credentials und Challenges samt Zwischenstand besitzt iam), und meldet sich an; iam führt die Session serverseitig, die api setzt das Cookie Secure/HttpOnly/SameSite=Strict und löst es je Request zu einem Principal auf."
 verify = "Ein frischer Bootstrap gibt einen Link aus; damit registriert eine Person einen Passkey und landet angemeldet in der Shell; ein zweiter Bootstrap-Aufruf und ein zweites Öffnen des Links werden abgewiesen; ohne Cookie liefert eine geschützte Route 401."
 covers = ["R1", "R3", "R4"]
 after = [1]
@@ -27,23 +27,23 @@ notes = ["Eine Person registriert den Passkey mit einem echten Authenticator."]
 [[entry]]
 id = 3
 type = "story"
-title = "CI baut jedes Repo, ein Release-Manifest rollt das Image aus"
-description = "GitHub Actions in jedem Repo, das Story 1 und 2 angelegt haben (Build, Tests, buf breaking für contracts/); releases/ im Haupt-Repo pinnt je Release die Tags von api, iam, webauthn, service-core, contracts und web; nur aus dem Manifest wird das flagme-Image gebaut, privat nach GHCR gepusht und in der dev-Umgebung per Quadlet ausgerollt."
-verify = "Ein Merge auf main in einem Service-Repo läuft grün durch; ein neues Manifest erzeugt ein Image in GHCR, das in der dev-Umgebung läuft und dessen Health-Seite die Versionen aus dem Manifest zeigt; eine brechende Proto-Änderung lässt CI scheitern."
+title = "CI baut jedes Repo und prüft den Linux-Schutz"
+description = "GitHub Actions in jedem Repo, das Story 1 und 2 angelegt haben: Build, Tests, cargo-audit und cargo-deny, für contracts/ buf breaking und flatc --conform; CI prüft, dass alle Rust-Services denselben Stand von service-core und flagme-contracts nutzen. Ein Linux-Runner mit systemd startet api, iam und webauthn als Units mit eigenem Unix-User und Socket Activation und belegt, was macOS nicht zeigen kann (AD-54)."
+verify = "Ein Merge auf main in einem Service-Repo läuft grün durch; auf dem Linux-Runner startet eine Anfrage das gestoppte iam per Socket Activation neu, der Unix-User der api kann Konfiguration und Schlüssel von iam nicht lesen, und der macOS-Ersatz fehlt im Build; eine brechende Proto-Änderung lässt CI scheitern."
 covers = []
 after = [2]
 hitl = true
 risk = "medium"
-notes = ["Person richtet GHCR-Zugang und Deploy-Zugang zur dev-Umgebung ein."]
+notes = ["Person richtet die GitHub Actions und den Zugriff zwischen den Repos ein."]
 
 [[entry]]
 id = 4
 type = "story"
 title = "Services nehmen nur Aufrufe aus dem erlaubten Graphen an"
-description = "service-core liest je Verbindung SO_PEERCRED und prüft jede Methode gegen access.yaml; ein Principal wird nur von der uid der api angenommen; Socket-Rechte je Aufrufergruppe; JSON-Logs mit requestId nach journald und OTel an den lokalen Collector, für api, iam und webauthn."
-verify = "Ein Testaufruf an iam aus einem anderen Unix-User als api wird mit PERMISSION_DENIED abgewiesen; journald zeigt JSON-Einträge mit gleicher requestId in api und iam."
+description = "service-core liest je Verbindung SO_PEERCRED und prüft jede Methode gegen access.yaml; ein Principal wird nur von der uid der api angenommen; Socket-Rechte je Aufrufergruppe; service-core gibt die verbleibende Zeit an Folgeaufrufe weiter und meldet Zeitablauf und fachliche Gründe einheitlich (AD-11); JSON-Logs mit requestId nach journald und OTel an den lokalen Collector, für api, iam und webauthn."
+verify = "Auf dem Linux-Runner aus Story 3: Ein Testaufruf an iam aus einem anderen Unix-User als api wird mit PERMISSION_DENIED abgewiesen; ein Aufruf mit abgelaufener Zeit endet mit DEADLINE_EXCEEDED; das Log zeigt JSON-Einträge mit gleicher requestId in api und iam."
 covers = []
-after = [2]
+after = [3]
 hitl = false
 risk = "medium"
 
@@ -51,7 +51,7 @@ risk = "medium"
 id = 5
 type = "story"
 title = "Audit-Log hält Anmeldungen und Kontoereignisse fest"
-description = "drogon_audit_plugin als api-Plugin in das Schema audit (Besitzer api, ohne FK auf Nutzer), mit inhaltsfreien Einträgen nach AD-44; erste Ereignisse An- und Abmeldung sowie Bootstrap, weitere Ereignisse hängen spätere Stories an."
+description = "Audit-Modul der api schreibt in das Schema audit (Besitzer api, ohne FK auf Nutzer), mit inhaltsfreien Einträgen nach AD-44; erste Ereignisse An- und Abmeldung sowie Bootstrap, weitere Ereignisse hängen spätere Stories an."
 verify = "Nach einer Anmeldung und Abmeldung zeigt das Schema audit beide Ereignisse mit Zeit, Konto-ID und requestId, ohne weitere Inhalte."
 covers = []
 after = [2]
@@ -85,8 +85,8 @@ risk = "medium"
 id = 8
 type = "story"
 title = "Mitglieder richten TOTP ein und melden sich damit an"
-description = "Auf der Einrichtungsseite richtet das Mitglied optional TOTP nach RFC 6238 ein (QR-Code, Bestätigung per Code); die Anmeldung mit Benutzername und TOTP-Code ist ein vollwertiger Ersatz für den Passkey, mit einer Fehlversuchsbremse je Konto in iam (das allgemeine Rate Limit pro Session und IP baut Story 10)."
-verify = "Ein Mitglied richtet TOTP ein und meldet sich ohne Passkey nur mit Benutzername und Code an; ein falscher oder alter Code wird abgewiesen, wiederholte Fehlversuche werden gebremst."
+description = "Auf der Einrichtungsseite richtet das Mitglied optional TOTP nach RFC 6238 ein (QR-Code, Bestätigung per Code); das Geheimnis liegt verschlüsselt im Schema iam (Podman-Secret `iam-key`, AD-26); die Anmeldung mit Benutzername und TOTP-Code ist ein vollwertiger Ersatz für den Passkey, mit einer Fehlversuchsbremse je Konto in iam (das allgemeine Rate Limit pro Session und IP baut Story 10)."
+verify = "Ein Mitglied richtet TOTP ein und meldet sich ohne Passkey nur mit Benutzername und Code an; ein falscher oder alter Code wird abgewiesen, wiederholte Fehlversuche werden gebremst; in der Datenbank steht kein TOTP-Geheimnis im Klartext."
 covers = ["R3", "R4"]
 after = [7]
 hitl = false
@@ -106,9 +106,9 @@ risk = "low"
 [[entry]]
 id = 10
 type = "story"
-title = "Edge und api setzen die Sicherheitsregeln durch"
-description = "CSRF-Token für alle zustandsändernden Requests (api und Angular-Interceptor), Rate Limit pro Session und IP in der api, CSP ohne unsafe-inline/unsafe-eval in H2O, nur TLS 1.3, X-Request-ID als Envelope-id; ein automatisierter Check prüft Header und Cookie-Flags."
-verify = "Ein zustandsändernder Request ohne CSRF-Token wird abgewiesen; ein Schwall Anfragen bekommt 429; ein TLS-1.2-Handshake scheitert; der Header-Check meldet CSP und Cookie-Flags korrekt."
+title = "api setzt CSRF-Schutz und Rate Limit durch"
+description = "CSRF-Token für alle zustandsändernden Requests (api und Angular-Interceptor), Rate Limit pro Session und IP in der api, X-Request-ID als Envelope-id; ein automatisierter Check prüft die Cookie-Flags. CSP und TLS an der Edge liefert Story 13."
+verify = "Ein zustandsändernder Request ohne CSRF-Token wird abgewiesen; ein Schwall Anfragen bekommt 429; der Check meldet Secure, HttpOnly und SameSite=Strict."
 covers = []
 after = [7]
 hitl = false
@@ -117,13 +117,27 @@ risk = "medium"
 [[entry]]
 id = 11
 type = "story"
-title = "Wartungsseite und Neustart ohne Fehlerantwort"
-description = "H2O liefert die statische Wartungsseite, wenn der api-Socket nicht antwortet; ein Service-Neustart im laufenden Container (systemctl restart) wird per Socket Activation gepuffert, und ein Image-Wechsel zeigt die Wartungsseite als geplantes Verhalten."
-verify = "Mit gestoppter api zeigt jede Adresse die Wartungsseite; ein Lasttest während `systemctl restart api` und `systemctl restart iam` zählt keine Fehlerantwort."
+title = "H2O zeigt bei Ausfall der api die Wartungsseite"
+description = "Konfiguration in deploy/ für das H2O auf dem Server: Ist die api nicht erreichbar, liefert es für jede Adresse die statische Wartungsseite. Der Stand von H2O enthält die Korrekturen vom 2026-12-08 (AD-48) und mruby."
+verify = "Am H2O des Servers zeigt jede Adresse der Galerie die Wartungsseite, solange keine api läuft; andere Dienste auf diesem H2O antworten unverändert."
 covers = ["R7"]
-after = [3, 10]
-hitl = false
+after = [10]
+hitl = true
 risk = "medium"
+notes = ["Person spielt die Konfiguration auf dem Server ein und bringt H2O auf den nötigen Stand."]
+
+[[entry]]
+id = 13
+type = "story"
+title = "Plattform läuft auf dem Server aus einem Release-Manifest"
+description = "releases/ im Haupt-Repo pinnt je Release die Tags von api, iam, webauthn, service-core, contracts und web sowie die Images per Digest; nur daraus wird gebaut, die Images liegen privat in GHCR. Die Services laufen als systemd-Units im flagme-Container per Quadlet auf dem Server hinter H2O, mit TLS 1.3, CSP ohne unsafe-inline/unsafe-eval und Schlüsseln als Podman-Secrets (AD-25, AD-26, AD-47, AD-48). Ein Neustart einzelner Services wird per Socket Activation gepuffert."
+verify = "Ein neues Manifest bringt ein Image auf den Server, dessen Health-Seite die Versionen aus dem Manifest zeigt; Anmeldung mit Passkey gelingt über https; ein TLS-1.2-Handshake scheitert und der Header-Check meldet die CSP korrekt; ein Lasttest während `systemctl restart` von api und iam zählt keine Fehlerantwort."
+covers = []
+after = [3, 4, 9, 11]
+hitl = true
+refine = true
+risk = "high"
+notes = ["Person stellt Server, TLS-Zertifikat, GHCR- und Deploy-Zugang bereit.", "Beim Verfeinern klären: Eignung des Servers (Linux mit systemd, Podman, Reserven) und ob das vorhandene H2O und PostgreSQL bleiben oder in Container ziehen (AD-25)."]
 
 [[entry]]
 id = 12
@@ -132,6 +146,6 @@ title = "Refactor sweep"
 description = "Aufräumen aus den Plänen und Review-Funden, die das Epic zurückgestellt hat; nur Cleanup, neue Funktion wird eine eigene Story."
 verify = "Alle Tests und die Checks aus Done when laufen nach dem Sweep weiter grün."
 covers = []
-after = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+after = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13]
 hitl = false
 risk = "low"
