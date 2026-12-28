@@ -1,0 +1,37 @@
+[Unit]
+Description=FlagMe iam: Identität und Zugriff
+# Der Socket bleibt beim Neustart offen und puffert Anfragen (AD-25).
+Requires=iam.socket
+After=iam.socket network.target
+
+[Service]
+ExecStart=/opt/flagme/bin/flagme-iam /etc/flagme/iam.json
+User=flagme-iam
+Group=flagme-iam
+Restart=on-failure
+RestartSec=1
+UMask=0077
+
+# Datenbank; AF_NETLINK braucht die Namensauflösung.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
