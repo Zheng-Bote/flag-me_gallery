@@ -1,0 +1,18 @@
+[package]
+name = "flagme-contracts"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.101"
+license = "Apache-2.0"
+description = "Aus den FlagMe-Verträgen erzeugte Rust-Typen"
+repository = "https://github.com/Zheng-Bote/flag-me_gallery"
+publish = false
+
+[dependencies]
+prost = "=0.14.6"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[workspace]
+members = ["codegen"]
