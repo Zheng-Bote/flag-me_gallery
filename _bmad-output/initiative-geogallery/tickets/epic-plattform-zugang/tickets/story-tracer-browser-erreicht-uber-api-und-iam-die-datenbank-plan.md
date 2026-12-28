@@ -3,14 +3,14 @@ title: 'Tracer: Browser erreicht über api und iam die Datenbank'
 type: feature
 ticket: '1'
 created: '2026-12-28'
-status: in-progress
+status: in-review
 baseline_revision: '020d9c084696e9385fa9809e8aa0994d55f3e60a'
 route: full
 route_source: auto
 risk: high
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/initiative-geogallery/architecture-geogallery/architecture-geogallery.md'
@@ -58,16 +58,16 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `.gitignore` -- `libs/`, `services/`, `web/`, `.dev/` ergänzen
-- [ ] `deny.toml` -- `allow-git` mit genau den zwei eigenen Repos
-- [ ] `contracts/` -- Verträge, Crate, lokaler Tag `contracts-v0.1.0` -- Grundlage aller Repos
-- [ ] `libs/service-core/` -- Konfig entschlüsseln, UDS-Listener (Linux: `listenfd`, macOS: selbst binden), UDS-Client, Health, CLI `flagme-config` (Schlüssel erzeugen, Wert versiegeln); Tag `v0.1.0`
-- [ ] `deploy/postgres/setup.sql` -- Datenbank, Schema `iam`, `iam_owner`, `iam_app` mit minimalen Rechten; führt der Mensch am Server aus
-- [ ] `services/iam/` -- Pool, Health mit DB-Prüfung, eigenes Migrationsprogramm, Historie in `iam._sqlx_migrations`, Prüfung der Mindestversion
-- [ ] `services/api/` -- axum, `/health`, Envelope, Request-ID, 404
-- [ ] `web/` -- Angular 22 mit Spartan/UI, Statusseite, Proxy für `/api` und `/health` (OpenCode)
-- [ ] `deploy/dev/` -- ein Kommando für alles, bricht mit klarer Meldung ab, wenn Konfiguration fehlt
-- [ ] Tests zu jeder Zeile der Matrix in den jeweiligen Repos
+- [x] `.gitignore` -- `libs/`, `services/`, `web/`, `.dev/` ergänzen
+- [x] `deny.toml` -- `allow-git` mit genau den zwei eigenen Repos
+- [x] `contracts/` -- Verträge, Crate, lokaler Tag `contracts-v0.1.0` -- Grundlage aller Repos
+- [x] `libs/service-core/` -- Konfig entschlüsseln, UDS-Listener (Linux: `listenfd`, macOS: selbst binden), UDS-Client, Health, CLI `flagme-config` (Schlüssel erzeugen, Wert versiegeln); Tag `v0.1.0`
+- [x] `deploy/postgres/setup.sql` -- Datenbank, Schema `iam`, `iam_owner`, `iam_app` mit minimalen Rechten; führt der Mensch am Server aus
+- [x] `services/iam/` -- Pool, Health mit DB-Prüfung, eigenes Migrationsprogramm, Historie in `iam._sqlx_migrations`, Prüfung der Mindestversion
+- [x] `services/api/` -- axum, `/health`, Envelope, Request-ID, 404
+- [x] `web/` -- Angular 22 mit Spartan/UI, Statusseite, Proxy für `/api` und `/health` (OpenCode)
+- [x] `deploy/dev/` -- ein Kommando für alles, bricht mit klarer Meldung ab, wenn Konfiguration fehlt
+- [x] Tests zu jeder Zeile der Matrix in den jeweiligen Repos
 
 **Acceptance Criteria:**
 - Given eingerichtete DB und Konfiguration, when das Startkommando läuft, then zeigt `http://localhost:4200` „api: gesund, iam: gesund, db: gesund“.
@@ -78,9 +78,34 @@ context:
 
 ## Implementation Notes
 
+- Rust-Teile und `deploy/` schrieb Claude direkt (Vorgabe des Nutzers für sicherheitskritischen Code), die Statusseite OpenCode; Build, Tests und Korrektur der Webseite liefen danach hier.
+- `web` bindet die Spartan-CLI nicht ein: Sie brachte über Nx alle 16 npm-Meldungen mit. Die Komponenten liegen kopiert unter `libs/ui`.
+- Migration 1 gibt `iam_app` nur Leserecht auf die Migrationshistorie. Tabellenrechte vergibt künftig jede Migration selbst.
+- iam meldet bei veraltetem Schema „iam nicht gesund, db gesund“ und erholt sich nach der Migration ohne Neustart.
+- Dev-Einstellungen nutzen Pfade relativ zu `.dev/`, dadurch keine Home-Pfade und kurze Socketpfade.
+- Nicht geprüft: `setup.sql`, Migration und `iam_app`-Rechte gegen ein echtes PostgreSQL. TLS-Verhalten ist mit einem Ersatzserver getestet.
+
 ## Plan Change Log
 
 ## Review Triage Log
+
+Durchlauf 1 (quick): high 0, medium 7, low 5, false 1, maybe-false 0.
+
+| Fund | Verdict | Weg | Beleg |
+|---|---|---|---|
+| setup.sql: SCRAM-Vorgabe vor `\connect` | medium | patch | Neue Sitzung verliert `SET`; jetzt nach `\connect`. |
+| iam: fehlendes Schema meldet db nicht gesund | medium | patch | 42P01 gilt jetzt als zu altes Schema, mit Test. |
+| Kriterien 1 und 3 ohne Beleg | medium | offen | Braucht ein echtes PostgreSQL; Abnahme mit dem Nutzer. |
+| Matrixzeilen ohne Test in iam | medium | patch | Tests für Wiederholung, Startabbruch und Meldungstexte ergänzt. |
+| Keine JSON-Logs | false | reject | Story 1 ordnet JSON-Logs ausdrücklich Story 4 zu. |
+| Request-ID endet in der api | low | defer | Gehört zu Aufrufer-Metadaten und Logs in Story 4. |
+| Vertragskopien ohne Abgleich | medium | patch + defer | Herkunfts-Tag dokumentiert, Code-Liste an den Vertragstyp gebunden; automatischer Abgleich zurückgestellt. |
+| PG-Umgebungsvariablen | low | patch | Kommentar berichtigt; `verify-full` bleibt immer aktiv, die Umgebung setzt nur der Betreiber. |
+| Abgelehnte Verbindung als Zeitüberschreitung | low | patch | Meldung nennt jetzt beide Ursachen. |
+| Hängende Anfrage friert Seite ein | medium | patch | Abbruch nach 4 s, mit Test. |
+| Test „gesund“ trifft auch „nicht gesund“ | medium | patch | Exakter Vergleich des Badge-Texts. |
+| .gitignore: Änderungen des Nutzers mit committet | low | offen | Trifft zu; dem Nutzer gemeldet, nichts zurückgenommen. |
+| AGENTS.md veraltet | low | defer | Agentenregeln werden nicht im Build geändert. |
 
 ## Design Notes
 
