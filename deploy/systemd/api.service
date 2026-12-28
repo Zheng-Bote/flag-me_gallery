@@ -5,6 +5,8 @@ Requires=api.socket
 After=api.socket network.target
 
 [Service]
+# Gestartet erst, wenn das Programm als eigener User läuft.
+Type=exec
 ExecStart=/opt/flagme/bin/flagme-api /etc/flagme/api.json
 User=flagme-api
 Group=flagme-api

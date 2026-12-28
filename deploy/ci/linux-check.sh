@@ -79,6 +79,13 @@ own_user() { # läuft als eigener User, ohne neue Rechte
   grep -q '^CapEff:[[:space:]]*0*$' "/proc/$pid/status"
 }
 
+has_capability() { # für die Gegenprobe: eigener User, aber mit Rechten
+  local pid
+  pid="$(systemctl show -p MainPID --value "$1.service")"
+  [[ "$pid" != 0 && "$(stat -c %U "/proc/$pid")" == "flagme-$1" ]] || return 1
+  ! grep -q '^CapEff:[[:space:]]*0*$' "/proc/$pid/status"
+}
+
 files_private() { # Einstellungen und Schlüssel liest nur der eigene User
   local file owner user
   for file in /etc/flagme/*.{json,key}; do
@@ -163,7 +170,7 @@ printf '[Service]\nCapabilityBoundingSet=CAP_NET_RAW\nAmbientCapabilities=CAP_NE
   >/run/systemd/system/webauthn.service.d/ci.conf
 systemctl daemon-reload
 systemctl restart webauthn.service
-expect "webauthn läuft auch mit Sonderrecht" systemctl is-active --quiet webauthn.service
+expect "webauthn läuft jetzt mit Sonderrecht" has_capability webauthn
 sabotaged "webauthn mit Sonderrecht" own_user webauthn
 rm /run/systemd/system/webauthn.service.d/ci.conf
 systemctl daemon-reload

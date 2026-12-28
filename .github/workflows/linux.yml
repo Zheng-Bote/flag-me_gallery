@@ -54,37 +54,37 @@ jobs:
             flagme-api -> ../target
             flagme-webauthn -> ../target
             flagme-service-core -> ../target
-      - name: Build release binaries
+      # Die Services holen service-core und flagme-contracts über Git-Tags. Kommt
+      # der Lauf aus einem dieser Repos, gilt hier für alle dessen Stand.
+      - name: Use the crate of this run
+        if: contains(fromJSON('["flagme-service-core", "flag-me_gallery"]'), github.event.repository.name)
         shell: bash
         env:
           CALLER: ${{ github.event.repository.name }}
-        # Die Services holen service-core und flagme-contracts über Git-Tags. Kommt
-        # der Lauf aus einem dieser Repos, bauen sie stattdessen mit dessen Stand.
         run: |
           set -euo pipefail
-          options=(--locked)
-          crate=""
           case "$CALLER" in
             flagme-service-core) crate=flagme-service-core path="$PWD/flagme-service-core" ;;
             flag-me_gallery) crate=flagme-contracts path="$PWD/flag-me_gallery/contracts/rust" ;;
           esac
-          if [[ -n "$crate" ]]; then
-            options=(--config "patch.'https://github.com/Zheng-Bote/$CALLER'.$crate.path='$path'")
-          fi
+          # Cargo liest diese Datei in allen Unterordnern, also bei Build und Tests.
+          mkdir -p .cargo
+          printf "[patch.'https://github.com/Zheng-Bote/%s']\n%s.path = '%s'\n" "$CALLER" "$crate" "$path" >.cargo/config.toml
           for repo in flagme-service-core flagme-webauthn flagme-iam flagme-api; do
-            if [[ "$repo" == "$CALLER" ]]; then
-              (cd "$repo" && cargo build --release --locked --bins)
-              continue
+            # Ohne --locked: trägt den Stand dieses Laufs in Cargo.lock ein.
+            tree="$(cd "$repo" && cargo tree --prefix none)"
+            if [[ "$tree" == *"$crate v"*" ($path)"* ]]; then
+              echo "$repo: nutzt $crate aus diesem Lauf"
+            else
+              echo "::warning::$repo passt nicht zur neuen Version von $crate und wird mit der alten geprüft"
             fi
-            (cd "$repo" && cargo build --release "${options[@]}" --bins)
-            if [[ -n "$crate" ]]; then
-              tree="$(cd "$repo" && cargo tree "${options[@]}" --prefix none)"
-              if [[ "$tree" == *"$crate v"*" ($path)"* ]]; then
-                echo "$repo: gebaut mit $crate aus diesem Lauf"
-              else
-                echo "::warning::$repo passt nicht zur neuen Version von $crate und wurde mit der alten geprüft"
-              fi
-            fi
+          done
+      - name: Build release binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          for repo in flagme-service-core flagme-webauthn flagme-iam flagme-api; do
+            (cd "$repo" && cargo build --release --locked --bins)
           done
       - name: Set up PostgreSQL, users and units
         run: sudo --preserve-env=GITHUB_ACTIONS flag-me_gallery/deploy/ci/linux-setup.sh target/release "$RUNNER_TEMP/flagme" "$USER"

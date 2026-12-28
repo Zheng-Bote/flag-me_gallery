@@ -5,6 +5,8 @@ Requires=iam.socket
 After=iam.socket network.target
 
 [Service]
+# Gestartet erst, wenn das Programm als eigener User läuft.
+Type=exec
 ExecStart=/opt/flagme/bin/flagme-iam /etc/flagme/iam.json
 User=flagme-iam
 Group=flagme-iam

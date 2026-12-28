@@ -5,6 +5,8 @@ Requires=webauthn.socket
 After=webauthn.socket network.target
 
 [Service]
+# Gestartet erst, wenn das Programm als eigener User läuft.
+Type=exec
 ExecStart=/opt/flagme/bin/flagme-webauthn /etc/flagme/webauthn.json
 User=flagme-webauthn
 Group=flagme-webauthn
