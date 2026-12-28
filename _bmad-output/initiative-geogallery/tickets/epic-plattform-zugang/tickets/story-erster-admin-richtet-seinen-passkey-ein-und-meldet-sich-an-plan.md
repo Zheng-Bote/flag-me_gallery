@@ -1,0 +1,108 @@
+---
+title: 'Erster Admin richtet seinen Passkey ein und meldet sich an'
+type: feature
+ticket: '2'
+created: '2026-12-28'
+status: draft
+baseline_revision: ''
+route: full
+route_source: auto
+risk: high
+review: ''
+review_source: ''
+lenses_ran: []
+review_loop_iteration: 0
+context:
+  - '{project-root}/_bmad-output/initiative-geogallery/architecture-geogallery/architecture-geogallery.md'
+---
+
+<frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
+
+## Intent
+
+**Problem:** Niemand kann sich bei FlagMe anmelden. Der Passkey-Weg über einen eigenen Prüfdienst ist der unsicherste Teil des Epics.
+
+**Approach:** Ein Kommando in iam legt den ersten Admin an und gibt einen Einmal-Link aus. Darüber registriert er im Browser einen Passkey und ist angemeldet. Der neue, zustandslose Service webauthn prüft Registrierung und Anmeldung, iam besitzt alle Daten, die api setzt das Cookie.
+
+## Boundaries & Constraints
+
+**Always:** Link- und Session-Token sind 32 zufällige Byte, gespeichert und protokolliert wird höchstens ihr SHA-256. Der Link-Token steht im URL-Fragment. Einlösen von Link und Zwischenstand ist atomar in der Datenbank. User Verification ist Pflicht, Attestation „none“. Cookie `__Host-flagme_session` mit `Secure; HttpOnly; SameSite=Strict; Path=/`. Die api fragt iam bei jedem Request, ohne Cache. Abweisungen nennen nach außen keinen Grund, der Konten verrät. Jede Migration vergibt die Rechte von `iam_app` selbst.
+
+**Never:** Rollen, Gruppen, TOTP, Kontoverwaltung, Audit, CSRF-Token, Rate Limit, `SO_PEERCRED`. Kein eigener Krypto-Code für WebAuthn. Kein Push, Issue oder PR ohne Freigabe.
+
+**Decisions (Nutzer, 2026-12-28):**
+- Anmeldung ohne Benutzername über auffindbare Passkeys.
+- Der Link ist erst nach erfolgreicher Einrichtung verbraucht. „Zweites Öffnen“ der Story meint das Öffnen danach. Jeder neue Start macht den vorigen Zwischenstand ungültig.
+- Eine Session endet nach 7 Tagen ohne Nutzung, spätestens nach 30 Tagen.
+- SQL-Tests laufen gegen eine eigene Datenbank `flagme_test` auf dem Server, nie gegen `flagme`.
+
+## I/O & Edge-Case Matrix
+
+| Scenario | Input / State | Expected Output / Behavior | Error Handling |
+|----------|--------------|---------------------------|----------------|
+| Erster Bootstrap | kein Admin | Konto und Link, 24 h gültig | – |
+| Erneuter Bootstrap | Admin ohne Passkey | neuer Link, alter ungültig | – |
+| Bootstrap nach Einrichtung | Admin hat Passkey | nichts geändert | Exit ≠ 0 mit Meldung |
+| Zwei Bootstraps gleichzeitig | kein Admin | ein Konto, ein gültiger Link | – |
+| Einrichtung | gültiger Link, YubiKey | Passkey gespeichert, angemeldet | – |
+| Link benutzt, ersetzt, älter als 24 h, unbekannt | Start | – | 410 `SETUP_LINK_INVALID`, immer gleich |
+| Anmeldung | registrierter Passkey | neue Session, `GET /api/v1/me` 200 mit `userId` | – |
+| Challenge wiederverwendet oder abgelaufen, falsche Origin, falsche Signatur, Zähler zurück | Abschluss | keine Session | 401 `LOGIN_FAILED` bzw. 400 `SETUP_FAILED` |
+| Kein, falsches oder abgelaufenes Cookie | `GET /api/v1/me` | – | 401 `UNAUTHENTICATED` im Envelope |
+| Einrichtung abgebrochen | Link erneut geöffnet | neuer Zwischenstand, Einrichtung möglich | alter Zwischenstand: 400 `SETUP_FAILED` |
+| Session 7 Tage ungenutzt oder 30 Tage alt | `GET /api/v1/me` | – | 401 `UNAUTHENTICATED` |
+| Abmelden | Session | Session gelöscht, Cookie entfernt, altes Cookie gilt nicht mehr | ohne Session ebenso 200 |
+| webauthn beendet | Einrichtung oder Anmeldung | – | 503 `SERVICE_UNAVAILABLE`; `/health` zeigt webauthn `unhealthy` |
+
+</frozen-after-approval>
+
+## Code Map
+
+- `contracts/` -- neu: `proto/flagme/iam/v1/`, `proto/flagme/webauthn/v1/`, je `access.yaml`; `openapi/api.yaml` um Setup, Login, Logout, `me`, neue Codes und `webauthn` in `/health`; Crate erzeugt gRPC-Code; Tag `contracts-v0.2.0`
+- `libs/service-core/src/health.rs` -- `uds_channel` wiederverwenden; Tag `v0.2.0`
+- `services/webauthn/` -- neues Repo nach dem Muster von `services/iam` ohne `db`; webauthn-rs 0.6.3 mit `danger-allow-state-serialisation`, `conditional-ui`
+- `services/iam/` -- `probe.rs`, `settings.rs`, `src/bin/migrate.rs` als Muster; `MIN_SCHEMA_VERSION` anheben
+- `services/api/src/` -- `envelope.rs`, `request_id.rs` wiederverwenden; `health.rs` erweitern
+- `web/src/app/` -- Statusseite bleibt unter eigener Route
+- `deploy/dev/flagme`, `deploy/postgres/setup.sql` -- um webauthn, `bootstrap` und Testdatenbank erweitern
+- Nicht anfassen: `.github/`, `.agents/`, `.claude/`
+
+## Tasks & Acceptance
+
+**Execution:**
+- [ ] `contracts/` -- Protos, OpenAPI, Codes, `access.yaml`, Crate
+- [ ] `services/webauthn/` -- vier RPCs (Registrierung und Anmeldung, je Start und Abschluss), Health; Tests mit Software-Authenticator
+- [ ] `services/iam/migrations/` -- Konten, Passkeys, Einrichtungslinks, Zwischenstände, Sessions; höchstens ein Bootstrap-Admin per eindeutigem Index
+- [ ] `services/iam/src/` -- Setup, Login, Session, Bootstrap-Programm `flagme-iam-bootstrap`; SQL-Tests je Matrixzeile, Abbruch bei jeder anderen Datenbank als `flagme_test`
+- [ ] `services/api/src/` -- Endpunkte, Cookie, Principal je Request, Abbildung der Fehler
+- [ ] `web/` -- Einrichten, Anmelden, angemeldete Startseite, Abmelden (OpenCode)
+- [ ] `deploy/` -- webauthn starten, `deploy/dev/flagme bootstrap <name>`
+- [ ] `web/e2e/` -- kompletter Ablauf in Chrome mit virtuellem Authenticator
+
+**Acceptance Criteria:**
+- Given eingerichtete Umgebung, when eine Person den Link in Chrome öffnet und ihren YubiKey nutzt, then ist sie angemeldet und kann sich nach dem Abmelden mit demselben Schlüssel wieder anmelden.
+- Given ein Dump des Schemas iam und alle Logs, when nach Link- und Session-Token gesucht wird, then kommt keiner im Klartext vor.
+- Given das Linux-Ziel, when api und webauthn geprüft werden, then übersetzen beide.
+
+## Implementation Notes
+
+## Plan Change Log
+
+## Review Triage Log
+
+## Design Notes
+
+- webauthn-rs registriert ohne Vorgabe keinen auffindbaren Schlüssel. Für die Anmeldung ohne Benutzername setzt webauthn in den Optionen `residentKey: required`; geprüft wird weiter allein durch webauthn-rs.
+- `localhost` ist RP-ID in dev, Origin `http://localhost:4200`; beide stehen in den Einstellungen von webauthn.
+- Geprüft: webauthn-rs 0.6.3 besteht `cargo deny`; Chrome sendet `__Host-`-Cookies über `http://localhost`.
+
+## Verification
+
+**Commands:**
+- `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `cargo deny check` je Rust-Repo -- erwartet: ohne Fehler
+- `cargo check --target x86_64-unknown-linux-gnu` in service-core, api, webauthn -- erwartet: erfolgreich
+- `buf lint` und `buf breaking` gegen `contracts-v0.1.0` -- erwartet: ohne Fehler
+- `npm run build`, `npm test`, `npm run e2e` in `web` -- erwartet: erfolgreich
+
+**Manual checks (if no CLI):**
+- Einrichten, Abmelden, Anmelden mit echtem YubiKey in Chrome
