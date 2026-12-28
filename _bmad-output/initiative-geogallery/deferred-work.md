@@ -23,3 +23,7 @@
 - source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-ci-baut-jedes-repo-und-pruft-den-linux-schutz-plan.md`
   summary: Mit dem ersten FlatBuffers-Schema `flatc --conform` gegen den letzten Tag in `deploy/ci/contracts.sh` einrichten (AD-34).
   evidence: Entscheidung des Nutzers vom 2026-12-28. Bis dahin scheitert CI, sobald `contracts/fbs` existiert. Der Vergleich der Vertragskopien in `web` und `service-core` aus dem älteren Eintrag ist mit dieser Story erledigt.
+
+- source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-services-nehmen-nur-aufrufe-aus-dem-erlaubten-graphen-an-plan.md`
+  summary: OTel-Export aller Services an den lokalen Collector einbauen (Teil von Story 4).
+  evidence: Entscheidung des Nutzers vom 2026-12-28; es gibt noch keinen Collector. api und webauthn haben unter systemd kein Netz (`PrivateNetwork`), der Collector braucht dort einen Unix-Socket.
