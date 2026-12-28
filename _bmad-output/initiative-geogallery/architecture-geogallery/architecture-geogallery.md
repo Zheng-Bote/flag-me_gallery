@@ -252,7 +252,7 @@ Keine eigenen Services für public, admin/monitoring oder audit: öffentliche Ga
 - **Prevents:** Sicherheitskritischer Eigenbau; zweiter Besitzer von Credentials.
 - **Rule:**
   - `webauthn` (Rust, webauthn-rs) prüft Registrierung und Assertion und liefert nur das Ergebnis. Credentials und Challenges besitzt iam und übergibt sie je Aufruf. Attestation „none“ genügt.
-  - iam speichert den Zwischenstand (webauthn-rs, `danger-allow-state-serialisation`) nur serverseitig als undurchsichtigen Wert mit kurzer Frist, an Konto und Vorgang gebunden, und löscht ihn beim ersten Einlösen atomar. Der nach der Prüfung geänderte Credential-Stand geht an iam zurück.
+  - iam speichert den Zwischenstand (webauthn-rs, `danger-allow-state-serialisation`) nur serverseitig als undurchsichtigen Wert mit kurzer Frist, an den Vorgang und, sobald bekannt, an das Konto gebunden (die Anmeldung ohne Benutzername kennt es erst beim Abschluss), und löscht ihn beim ersten Einlösen atomar. Der nach der Prüfung geänderte Credential-Stand geht an iam zurück.
 
 ### AD-25 — Laufzeit: drei Podman-Container [ADOPTED]
 
@@ -414,7 +414,7 @@ Keine eigenen Services für public, admin/monitoring oder audit: öffentliche Ga
 
 - **Binds:** R1, R2, Sicherheits-Constraints
 - **Prevents:** Jedes Epic setzt Header, Cookies und Limits anders.
-- **Rule:** Nur TLS 1.3 an der Edge. Sessions sind serverseitig (iam) mit Cookie `Secure; HttpOnly; SameSite=Strict`; kein JWT. CSRF-Token für alle zustandsändernden Requests. CSP ohne `unsafe-inline`/`unsafe-eval`, Quellen nur eigene Origin und die Kartenkachel-Quelle. Rate Limit pro Session und IP in der api. Audit-Mindestereignisse: An-/Abmeldung, Kontoänderungen, Rollen-/Gruppenänderungen, Veröffentlichen/Zurücknehmen, Sichtbarkeitsänderungen fremder Inhalte, endgültiges Löschen, Reindex, Änderungen der Geocoder-Konfiguration. Eine Deaktivierung (R1) wirkt spätestens nach 60 s.
+- **Rule:** Nur TLS 1.3 an der Edge. Sessions sind serverseitig (iam) mit Cookie `Secure; HttpOnly; SameSite=Strict`; kein JWT. Eine Session endet nach 7 Tagen ohne Nutzung, spätestens nach 30 Tagen. CSRF-Token für alle zustandsändernden Requests. CSP ohne `unsafe-inline`/`unsafe-eval`, Quellen nur eigene Origin und die Kartenkachel-Quelle. Rate Limit pro Session und IP in der api. Audit-Mindestereignisse: An-/Abmeldung, Kontoänderungen, Rollen-/Gruppenänderungen, Veröffentlichen/Zurücknehmen, Sichtbarkeitsänderungen fremder Inhalte, endgültiges Löschen, Reindex, Änderungen der Geocoder-Konfiguration. Eine Deaktivierung (R1) wirkt spätestens nach 60 s.
 
 ### AD-48 — Umgebungen, CI und Release-Manifest
 

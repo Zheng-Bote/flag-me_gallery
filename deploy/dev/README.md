@@ -1,14 +1,17 @@
 # FlagMe auf macOS entwickeln
 
-Voraussetzungen: Rust über `rustup`, Node.js, eine nach [`deploy/postgres`](../postgres/README.md) eingerichtete Datenbank und die Repos `libs/service-core`, `services/api`, `services/iam` und `web` in diesem Ordner.
+Voraussetzungen: Rust über `rustup`, Node.js, eine nach [`deploy/postgres`](../postgres/README.md) eingerichtete Datenbank und die Repos `libs/service-core`, `services/api`, `services/iam`, `services/webauthn` und `web` in diesem Ordner.
 
 ```sh
 (cd web && npm ci --ignore-scripts)
 deploy/dev/flagme setup      # einmalig, fragt die Passwörter verdeckt ab
 deploy/dev/flagme migrate    # nach jeder neuen Migration
 deploy/dev/flagme start
+deploy/dev/flagme bootstrap <name>   # einmalig, im zweiten Terminal
 ```
 
-Danach zeigt <http://localhost:4200/> den Zustand aller Teile. Schlüssel, verschlüsselte Passwörter und Sockets liegen in `.dev/`, das Git ignoriert.
+`bootstrap` legt den ersten Admin an und gibt einen Link aus, der 24 Stunden gilt. In Chrome öffnen und den Passkey bestätigen; danach geht es über <http://localhost:4200/> ohne Link. Ein erneuter Aufruf ersetzt den Link, solange noch kein Passkey eingerichtet ist. <http://localhost:4200/status> zeigt den Zustand aller Teile. Schlüssel, verschlüsselte Passwörter und Sockets liegen in `.dev/`, das Git ignoriert.
+
+SQL-Tests von iam: `deploy/dev/flagme test-db`, braucht die Datenbank `flagme_test` (siehe `deploy/postgres`). Der ganze Ablauf in Chrome mit virtuellem Passkey: `deploy/dev/flagme e2e`. Beide löschen den Inhalt von `flagme_test` und rühren `flagme` nicht an.
 
 Ausfall von iam prüfen: den beim Start genannten Prozess mit `kill <nummer>` beenden, dann in einem zweiten Terminal `deploy/dev/flagme iam`.

@@ -10,6 +10,7 @@ companions:
 after: []
 refined: true
 risk: high
+status: in-progress
 ---
 
 # Plattform steht, die Gruppe meldet sich an

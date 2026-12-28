@@ -3,7 +3,7 @@ title: 'Tracer: Browser erreicht über api und iam die Datenbank'
 type: feature
 ticket: '1'
 created: '2026-12-28'
-status: built
+status: done
 baseline_revision: '020d9c084696e9385fa9809e8aa0994d55f3e60a'
 route: full
 route_source: auto
@@ -84,6 +84,7 @@ context:
 - iam meldet bei veraltetem Schema „iam nicht gesund, db gesund“ und erholt sich nach der Migration ohne Neustart.
 - Dev-Einstellungen nutzen Pfade relativ zu `.dev/`, dadurch keine Home-Pfade und kurze Socketpfade.
 - Nicht geprüft: `setup.sql`, Migration und `iam_app`-Rechte gegen ein echtes PostgreSQL. TLS-Verhalten ist mit einem Ersatzserver getestet.
+- Abnahme 2026-12-28 gegen PostgreSQL mit TLS auf dem Server: Statusseite dreimal gesund; iam-Ausfall und Rückkehr ohne Neustart der api; unverschlüsselte Verbindung vom Server abgelehnt; `iam_app` erhält bei `CREATE TABLE` „permission denied for schema iam“. Damit sind die vorher offenen Punkte geprüft.
 
 ## Plan Change Log
 

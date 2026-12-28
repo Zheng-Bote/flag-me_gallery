@@ -7,6 +7,20 @@ pub mod common {
     }
 }
 
+/// Einrichten, Anmelden und Sessions.
+pub mod iam {
+    pub mod v1 {
+        include!("gen/flagme.iam.v1.rs");
+    }
+}
+
+/// Zustandslose Prüfung von Passkeys.
+pub mod webauthn {
+    pub mod v1 {
+        include!("gen/flagme.webauthn.v1.rs");
+    }
+}
+
 /// Namen der Einträge in gRPC Health (`grpc.health.v1`).
 pub mod health {
     /// Gesamtzustand eines Service, einschließlich seiner Datenbank.
@@ -23,15 +37,27 @@ pub enum ApiCode {
     NotFound,
     MethodNotAllowed,
     InternalError,
+    InvalidRequest,
+    Unauthenticated,
+    SetupLinkInvalid,
+    SetupFailed,
+    LoginFailed,
+    ServiceUnavailable,
 }
 
 impl ApiCode {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 11] = [
         Self::Ok,
         Self::ServiceDegraded,
         Self::NotFound,
         Self::MethodNotAllowed,
         Self::InternalError,
+        Self::InvalidRequest,
+        Self::Unauthenticated,
+        Self::SetupLinkInvalid,
+        Self::SetupFailed,
+        Self::LoginFailed,
+        Self::ServiceUnavailable,
     ];
 
     #[must_use]
@@ -42,6 +68,12 @@ impl ApiCode {
             Self::NotFound => "NOT_FOUND",
             Self::MethodNotAllowed => "METHOD_NOT_ALLOWED",
             Self::InternalError => "INTERNAL_ERROR",
+            Self::InvalidRequest => "INVALID_REQUEST",
+            Self::Unauthenticated => "UNAUTHENTICATED",
+            Self::SetupLinkInvalid => "SETUP_LINK_INVALID",
+            Self::SetupFailed => "SETUP_FAILED",
+            Self::LoginFailed => "LOGIN_FAILED",
+            Self::ServiceUnavailable => "SERVICE_UNAVAILABLE",
         }
     }
 }
@@ -62,5 +94,40 @@ mod tests {
             .collect();
         let known: Vec<&str> = ApiCode::ALL.iter().map(|c| c.as_str()).collect();
         assert_eq!(listed, known);
+    }
+
+    /// Jede Methode der Protos hat genau einen Eintrag in ihrer `access.yaml` (AD-38).
+    #[test]
+    fn access_lists_cover_all_methods() {
+        for (proto, access) in [
+            (
+                include_str!("../../proto/flagme/iam/v1/auth.proto"),
+                include_str!("../../proto/flagme/iam/v1/access.yaml"),
+            ),
+            (
+                include_str!("../../proto/flagme/webauthn/v1/webauthn.proto"),
+                include_str!("../../proto/flagme/webauthn/v1/access.yaml"),
+            ),
+        ] {
+            let word = |prefix: &str, end: char| -> Vec<String> {
+                proto
+                    .lines()
+                    .filter_map(|l| l.trim().strip_prefix(prefix)?.split(end).next())
+                    .map(|w| w.trim().to_owned())
+                    .collect()
+            };
+            let (package, service) = (word("package ", ';'), word("service ", '{'));
+            let mut expected: Vec<String> = word("rpc ", '(')
+                .iter()
+                .map(|m| format!("{}.{}/{m}", package[0], service[0]))
+                .collect();
+            expected.push("grpc.health.v1.Health/Check".into());
+            let listed: Vec<&str> = access
+                .lines()
+                .filter(|l| !l.starts_with('#'))
+                .filter_map(|l| l.split(": ").next())
+                .collect();
+            assert_eq!(listed, expected);
+        }
     }
 }

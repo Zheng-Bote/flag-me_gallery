@@ -1,0 +1,6 @@
+# Erlaubte Aufrufer je Methode (AD-38). Durchgesetzt ab Story 4.
+flagme.webauthn.v1.WebauthnService/StartRegistration: [iam]
+flagme.webauthn.v1.WebauthnService/FinishRegistration: [iam]
+flagme.webauthn.v1.WebauthnService/StartAuthentication: [iam]
+flagme.webauthn.v1.WebauthnService/FinishAuthentication: [iam]
+grpc.health.v1.Health/Check: [api, iam]
