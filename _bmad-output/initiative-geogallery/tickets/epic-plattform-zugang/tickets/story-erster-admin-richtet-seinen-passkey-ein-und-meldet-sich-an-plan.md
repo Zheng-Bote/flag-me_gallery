@@ -3,14 +3,14 @@ title: 'Erster Admin richtet seinen Passkey ein und meldet sich an'
 type: feature
 ticket: '2'
 created: '2026-12-28'
-status: in-progress
+status: built
 baseline_revision: '1edce940fe8fff779d4bd8f666c1623ff0da8507'
 route: full
 route_source: auto
 risk: high
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/initiative-geogallery/architecture-geogallery/architecture-geogallery.md'
@@ -70,14 +70,14 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `contracts/` -- Protos, OpenAPI, Codes, `access.yaml`, Crate
-- [ ] `services/webauthn/` -- vier RPCs (Registrierung und Anmeldung, je Start und Abschluss), Health; Tests mit Software-Authenticator
-- [ ] `services/iam/migrations/` -- Konten, Passkeys, Einrichtungslinks, Zwischenstände, Sessions; höchstens ein Bootstrap-Admin per eindeutigem Index
-- [ ] `services/iam/src/` -- Setup, Login, Session, Bootstrap-Programm `flagme-iam-bootstrap`; SQL-Tests je Matrixzeile, Abbruch bei jeder anderen Datenbank als `flagme_test`
-- [ ] `services/api/src/` -- Endpunkte, Cookie, Principal je Request, Abbildung der Fehler
-- [ ] `web/` -- Einrichten, Anmelden, angemeldete Startseite, Abmelden (OpenCode)
-- [ ] `deploy/` -- webauthn starten, `deploy/dev/flagme bootstrap <name>`
-- [ ] `web/e2e/` -- kompletter Ablauf in Chrome mit virtuellem Authenticator
+- [x] `contracts/` -- Protos, OpenAPI, Codes, `access.yaml`, Crate
+- [x] `services/webauthn/` -- vier RPCs (Registrierung und Anmeldung, je Start und Abschluss), Health; Tests mit Software-Authenticator
+- [x] `services/iam/migrations/` -- Konten, Passkeys, Einrichtungslinks, Zwischenstände, Sessions; höchstens ein Bootstrap-Admin per eindeutigem Index
+- [x] `services/iam/src/` -- Setup, Login, Session, Bootstrap-Programm `flagme-iam-bootstrap`; SQL-Tests je Matrixzeile, Abbruch bei jeder anderen Datenbank als `flagme_test`
+- [x] `services/api/src/` -- Endpunkte, Cookie, Principal je Request, Abbildung der Fehler
+- [x] `web/` -- Einrichten, Anmelden, angemeldete Startseite, Abmelden (OpenCode)
+- [x] `deploy/` -- webauthn starten, `deploy/dev/flagme bootstrap <name>`
+- [x] `web/e2e/` -- kompletter Ablauf in Chrome mit virtuellem Authenticator
 
 **Acceptance Criteria:**
 - Given eingerichtete Umgebung, when eine Person den Link in Chrome öffnet und ihren YubiKey nutzt, then ist sie angemeldet und kann sich nach dem Abmelden mit demselben Schlüssel wieder anmelden.
@@ -86,9 +86,25 @@ context:
 
 ## Implementation Notes
 
+- Abgelaufene Zwischenstände und Sessions löscht ein einzelner Hintergrundlauf in iam (jede Minute), damit sich gleichzeitige Anmeldungen nicht blockieren. Gültigkeit prüft jede Abfrage selbst.
+- `web/e2e/passkey.mjs` steuert Chrome direkt über CDP, ohne neue Abhängigkeit. SQL-Tests und Browser-Durchlauf starten nur über `deploy/dev/flagme test-db` und `e2e`, beide gegen `flagme_test`; `npm run e2e` entfällt.
+- Das Cookie hat `Max-Age` 30 Tage; über das Ende entscheidet iam.
+
 ## Plan Change Log
 
 ## Review Triage Log
+
+| Finding | Verdict | Route | Evidence |
+|---|---|---|---|
+| Einrichtung gelingt in iam, Nutzer sieht 503 | medium | patch | Zweiter Aufruf nur für `userId` entfiel; iam liefert den Principal im Abschluss mit. |
+| `finish_login` hält Transaktion während webauthn | medium | patch | Pool hat 5 Verbindungen, Aufruf darf 10 s dauern. Jetzt Vergleich mit dem geprüften Stand beim Speichern; Test mit gleichzeitigen Anmeldungen. |
+| Deadlines nicht nach AD-11 | medium | defer | Ticket von Story 4 liefert genau das. |
+| Request-ID fehlt in gRPC und Logs | medium | defer | Schon als Aufgabe für Story 4 vermerkt. |
+| `ceremonyId` war UUIDv4 | low | patch | Verstoß gegen AD-4, jetzt `uuidv7()`. |
+| Defekte als `UNAVAILABLE` | medium | patch | Nur Ausfälle bleiben 503, Defekte werden 500; Test. |
+| OpenAPI ohne 500 | low | patch | In allen sechs neuen Pfaden ergänzt. |
+| Verification nennt `npm run e2e` | low | reject | Betrifft nur diesen Plan; Ersatz steht in den Implementation Notes. |
+| YubiKey-Lauf nicht belegt | false | reject | Kein Fehler im Code; die Abnahme durch den Nutzer folgt. |
 
 ## Design Notes
 

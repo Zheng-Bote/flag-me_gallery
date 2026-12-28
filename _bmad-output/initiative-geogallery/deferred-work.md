@@ -11,3 +11,11 @@
 - source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-tracer-browser-erreicht-uber-api-und-iam-die-datenbank-plan.md`
   summary: `AGENTS.md` um Build- und Testbefehle ergänzen und „Noch kein Code“ streichen.
   evidence: Der Eintrag war als TODO nach Story 1 vorgemerkt.
+
+- source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-erster-admin-richtet-seinen-passkey-ein-und-meldet-sich-an-plan.md`
+  summary: Deadlines nach AD-11 weitergeben, gestaffelt statt überall 10 Sekunden, und als `DEADLINE_EXCEEDED` melden (Story 4).
+  evidence: `uds_channel` setzt nur eine feste Obergrenze; api und iam warten gleich lang, die api kann also vor iam aufgeben.
+
+- source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-erster-admin-richtet-seinen-passkey-ein-und-meldet-sich-an-plan.md`
+  summary: Request-ID auch an iam und webauthn weitergeben, damit sich abgewiesene Anmeldungen im Log zuordnen lassen (Story 4).
+  evidence: Den Grund einer Abweisung nennt nur das Log von webauthn, dort fehlt die ID.
