@@ -13,10 +13,25 @@ Jedes Repo prüft Pull Requests und `main`. Die Abläufe liegen einmal hier in `
 
 `linux.yml` nimmt für die übrigen Repos den Branch gleichen Namens, sonst `main`. Deshalb in allen betroffenen Repos denselben Branchnamen verwenden. Beim Mergen kann `main` kurz rot sein, bis der letzte Teil gemergt ist; danach den Lauf neu starten.
 
+Läuft `linux.yml` in `flagme-service-core` oder hier, bauen die Services mit dem Stand dieses Laufs statt mit dem Tag aus ihrer `Cargo.toml`. Passt die neue Version nicht mehr zu ihnen, meldet der Lauf eine Warnung und prüft mit der alten.
+
+`ci-v1` legt nur die Workflow-Dateien fest. Skripte und Units nimmt der Linux-Lauf absichtlich im aktuellen Stand, denn sie gehören zum geprüften System.
+
+## Einstellungen je Repo
+
+Einmalig unter Settings → Rules → Rulesets, für den Branch `main`: „Require a pull request before merging“ und „Require status checks to pass“. Als Pflicht eintragen:
+
+| Repo | Prüfungen |
+| --- | --- |
+| `flag-me_gallery` | `contracts`, `rust / Format, Clippy, Tests`, `linux / systemd, Benutzer, Datenbank`, `Trivy (vuln, secret, misconfig)`, `OSV-Scanner`, `Rust cargo-audit`, `Rust cargo-deny` |
+| `flagme-service-core` | `Test vectors match the contract` und die Prüfungen der Services |
+| `flagme-webauthn`, `flagme-iam`, `flagme-api` | `rust / Format, Clippy, Tests`, `linux / systemd, Benutzer, Datenbank`, `security / Trivy (vuln, secret, misconfig)`, `security / OSV-Scanner`, `security / Rust cargo-audit`, `security / Rust cargo-deny` |
+| `flagme-web` | `Build and tests`, `security / Trivy (vuln, secret, misconfig)`, `security / OSV-Scanner` |
+
 ## Skripte
 
 - `linux-setup.sh` richtet den Runner ein: PostgreSQL mit TLS, Benutzer, Units aus `deploy/systemd/`. Passwörter, Schlüssel und Zertifikate entstehen bei jedem Lauf neu.
-- `linux-check.sh` prüft den Schutz. Zu den wichtigsten Prüfungen gibt es eine Gegenprobe mit aufgehobenem Schutz; bleibt sie unbemerkt, scheitert der Lauf.
+- `linux-check.sh` prüft den Schutz. Zu jedem Schutz gibt es eine Gegenprobe mit aufgehobenem Schutz; bleibt sie unbemerkt, scheitert der Lauf.
 - `contracts.sh` läuft auch lokal, braucht `buf` und `protoc`.
 
 `linux-setup.sh` und `linux-check.sh` ändern den Rechner und laufen nur auf einem GitHub-Runner.

@@ -43,7 +43,7 @@ jobs:
             echo "$repo: $ref ($(git -C "$repo" rev-parse --short HEAD))"
           done
       - name: Same service-core and contracts everywhere
-        run: flag-me_gallery/deploy/ci/same-versions.sh flagme-webauthn flagme-iam flagme-api
+        run: flag-me_gallery/deploy/ci/same-versions.sh flagme-service-core flagme-webauthn flagme-iam flagme-api
       - name: Install the toolchain from rust-toolchain.toml
         working-directory: flagme-iam
         run: rustup toolchain install
@@ -56,10 +56,35 @@ jobs:
             flagme-service-core -> ../target
       - name: Build release binaries
         shell: bash
+        env:
+          CALLER: ${{ github.event.repository.name }}
+        # Die Services holen service-core und flagme-contracts über Git-Tags. Kommt
+        # der Lauf aus einem dieser Repos, bauen sie stattdessen mit dessen Stand.
         run: |
           set -euo pipefail
+          options=(--locked)
+          crate=""
+          case "$CALLER" in
+            flagme-service-core) crate=flagme-service-core path="$PWD/flagme-service-core" ;;
+            flag-me_gallery) crate=flagme-contracts path="$PWD/flag-me_gallery/contracts/rust" ;;
+          esac
+          if [[ -n "$crate" ]]; then
+            options=(--config "patch.'https://github.com/Zheng-Bote/$CALLER'.$crate.path='$path'")
+          fi
           for repo in flagme-service-core flagme-webauthn flagme-iam flagme-api; do
-            (cd "$repo" && cargo build --release --locked --bins)
+            if [[ "$repo" == "$CALLER" ]]; then
+              (cd "$repo" && cargo build --release --locked --bins)
+              continue
+            fi
+            (cd "$repo" && cargo build --release "${options[@]}" --bins)
+            if [[ -n "$crate" ]]; then
+              tree="$(cd "$repo" && cargo tree "${options[@]}" --prefix none)"
+              if [[ "$tree" == *"$crate v"*" ($path)"* ]]; then
+                echo "$repo: gebaut mit $crate aus diesem Lauf"
+              else
+                echo "::warning::$repo passt nicht zur neuen Version von $crate und wurde mit der alten geprüft"
+              fi
+            fi
           done
       - name: Set up PostgreSQL, users and units
         run: sudo --preserve-env=GITHUB_ACTIONS flag-me_gallery/deploy/ci/linux-setup.sh target/release "$RUNNER_TEMP/flagme" "$USER"

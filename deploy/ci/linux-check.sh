@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Belegt auf Linux, was macOS nicht zeigen kann (AD-9, AD-23, AD-26, AD-54).
 #
-# Jede Schutzprüfung läuft zweimal: normal und mit absichtlich aufgehobenem
-# Schutz. Bleibt sie dabei grün, prüft sie nichts, und der Lauf scheitert.
+# Zu jedem Schutz gibt es eine Gegenprobe mit absichtlich aufgehobenem Schutz.
+# Bleibt die Prüfung dabei grün, prüft sie nichts, und der Lauf scheitert.
 # Aufruf nach linux-setup.sh: sudo deploy/ci/linux-check.sh
 set -euo pipefail
 
@@ -118,11 +118,20 @@ graph() { # genau die erlaubten Kanten; der eigene User besitzt seinen Socket
   done
 }
 
-no_tcp() { # kein Port offen; PostgreSQL belegt, dass ss etwas sieht
-  local user uids=""
-  [[ -n "$(ss -Hltn 'sport = :5432')" ]] || return 1
-  for user in "${services[@]}"; do uids+="${uids:+|}$(id -u "flagme-$user")"; done
-  if ss -Hltne | grep -E "uid:($uids)( |$)"; then bad "offener TCP-Port"; fi
+listeners() { # <service>; offene TCP-Ports im Netz-Namespace des laufenden Service
+  local pid
+  pid="$(systemctl show -p MainPID --value "$1.service")"
+  [[ "$pid" != 0 ]] || return 1
+  nsenter -t "$pid" -n ss -Hltne
+}
+
+no_tcp() { # api und webauthn haben ein eigenes Netz, dort muss man nachsehen
+  local service open
+  [[ -n "$(ss -Hltn 'sport = :5432')" ]] || return 1 # ss sieht überhaupt etwas
+  for service in "${services[@]}"; do
+    open="$(listeners "$service")"
+    if grep -E "uid:$(id -u "flagme-$service")( |$)" <<<"$open"; then bad "$service hat einen offenen TCP-Port"; fi
+  done
 }
 
 refuses() { # <benutzer> <text> <programm> <einstellungen>
@@ -149,6 +158,17 @@ expect "danach wieder gesund" healthy
 
 echo "== Eigene Benutzer und Dateirechte"
 for service in "${services[@]}"; do expect "$service läuft als eigener User ohne Sonderrechte" own_user "$service"; done
+install -d /run/systemd/system/webauthn.service.d
+printf '[Service]\nCapabilityBoundingSet=CAP_NET_RAW\nAmbientCapabilities=CAP_NET_RAW\n' \
+  >/run/systemd/system/webauthn.service.d/ci.conf
+systemctl daemon-reload
+systemctl restart webauthn.service
+expect "webauthn läuft auch mit Sonderrecht" systemctl is-active --quiet webauthn.service
+sabotaged "webauthn mit Sonderrecht" own_user webauthn
+rm /run/systemd/system/webauthn.service.d/ci.conf
+systemctl daemon-reload
+systemctl restart webauthn.service
+expect "webauthn wieder ohne Sonderrechte" own_user webauthn
 expect "Einstellungen und Schlüssel sind privat" files_private
 chmod 0444 /etc/flagme/iam.key
 sabotaged "Schlüssel von iam für alle lesbar" files_private
@@ -160,8 +180,10 @@ chmod 0660 /run/flagme/iam.sock
 
 echo "== Kein macOS-Ersatz"
 expect "kein Service öffnet einen TCP-Port" no_tcp
-sudo -u flagme-api python3 -I -m http.server --directory / --bind 127.0.0.1 8099 >/dev/null 2>&1 &
-for _ in $(seq 50); do [[ -z "$(ss -Hltn 'sport = :8099')" ]] || break; sleep 0.1; done
+# Der Port entsteht im Netz der api selbst, nicht auf dem Rechner.
+nsenter -t "$(systemctl show -p MainPID --value api.service)" -n \
+  runuser -u flagme-api -- python3 -I -m http.server --directory / --bind 127.0.0.1 8099 >/dev/null 2>&1 &
+for _ in $(seq 50); do [[ "$(listeners api)" != *:8099* ]] || break; sleep 0.1; done
 sabotaged "offener TCP-Port eines Services" no_tcp
 pkill -u flagme-api -f 'http.server --directory / --bind 127.0.0.1 8099'
 wait || true
@@ -175,4 +197,14 @@ done
 
 echo "== Datenbank"
 for db in flagme flagme_test; do expect "$db lehnt unverschlüsselte Verbindungen ab" unencrypted_refused "$db"; done
+hba=/etc/postgresql/18/main/pg_hba.conf
+cp -p "$hba" "$work/pg_hba.conf"
+sed -i '/^hostnossl/d' "$hba"
+systemctl reload postgresql@18-main.service
+sleep 1
+sabotaged "Datenbank nimmt unverschlüsselte Verbindungen an" unencrypted_refused flagme
+cat "$work/pg_hba.conf" >"$hba"
+systemctl reload postgresql@18-main.service
+sleep 1
+expect "flagme lehnt sie wieder ab" unencrypted_refused flagme
 expect "zum Schluss alles gesund" healthy
