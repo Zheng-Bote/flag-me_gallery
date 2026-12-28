@@ -1,5 +1,23 @@
 .DS_Store
 *.swp
+.agents/
+.claude/
+.gemini/
+.opencode/
+
+.doc-gate.json
+.mcp.json
+policy.toml
+policy.toml
+
+.gitignore
 
 next.txt
 
+
+# Eigene Repos und lokale Entwicklungsdaten (AD-34, AD-54)
+/libs/
+/services/
+/web/
+/.dev/
+target/

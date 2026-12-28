@@ -18,3 +18,8 @@ yanked = "deny"
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
+# Nur die eigenen Vertrags- und Basis-Crates (AD-34, freigegeben 2026-12-28).
+allow-git = [
+    "https://github.com/Zheng-Bote/flag-me_gallery",
+    "https://github.com/Zheng-Bote/flagme-service-core",
+]
