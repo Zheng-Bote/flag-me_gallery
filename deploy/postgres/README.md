@@ -36,6 +36,12 @@ sudo -u postgres psql -X -v ON_ERROR_STOP=1 -f setup.sql
 
 Verwende für beide Rollen verschiedene, lange Passwörter.
 
+Für die SQL-Tests von iam gibt es daneben die Datenbank `flagme_test`. Sie nutzt dieselben Rollen; ihr Inhalt wird bei jedem Testlauf gelöscht:
+
+```sh
+sudo -u postgres psql -X -v ON_ERROR_STOP=1 -v db=flagme_test -v keep_passwords=1 -f setup.sql
+```
+
 ## 3. Unverschlüsselte Verbindungen ablehnen
 
 In `pg_hba.conf` vor der ersten Zeile, die Anmeldungen aus dem Netz erlaubt:
