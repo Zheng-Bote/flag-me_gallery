@@ -7,6 +7,7 @@ dev="$root/.dev"
 http_port=8080
 web_url=http://localhost:4200
 variant="" # Zusatz im Namen der Einstellungsdateien
+web_args=()
 
 usage() {
   cat >&2 <<'TEXT'
@@ -52,7 +53,7 @@ run_service() { # ersetzt diesen Prozess; relative Pfade der Einstellungen gelte
     webauthn) exec "$root/services/webauthn/target/debug/flagme-webauthn" "config/webauthn$variant.json" ;;
     iam) exec "$root/services/iam/target/debug/flagme-iam" "config/iam$variant.json" ;;
     api) exec "$root/services/api/target/debug/flagme-api" "config/api$variant.json" ;;
-    web) cd "$root/web" && exec node node_modules/@angular/cli/bin/ng.js serve ;;
+    web) cd "$root/web" && exec node node_modules/@angular/cli/bin/ng.js serve ${web_args[@]+"${web_args[@]}"} ;;
   esac
 }
 
@@ -140,19 +141,22 @@ test_db() { # [<argumente für die Tests>]
 }
 
 e2e() {
-  local name port link logs="" pids=()
+  # Eigene Ports, damit ein laufendes „start“ nicht stört.
+  local name port link logs="" pids=() e2e_web=4300 e2e_http=8180
   umask 077
-  for port in 4200 "$http_port"; do
-    if nc -z localhost "$port" 2>/dev/null; then fail "Port $port ist belegt, zuerst „start“ beenden"; fi
+  for port in "$e2e_web" "$e2e_http"; do
+    if nc -z localhost "$port" 2>/dev/null; then fail "Port $port ist belegt"; fi
   done
   for name in webauthn iam api web; do prepare "$name"; done
   build services/iam flagme-iam-bootstrap
   for name in webauthn iam api; do
-    sed -e 's/"flagme"/"flagme_test"/' -e 's#"run/#"run/e2e-#g' "$dev/config/$name.json" >"$dev/config/$name-e2e.json"
+    sed -e 's/"flagme"/"flagme_test"/' -e 's#"run/#"run/e2e-#g' -e "s#localhost:4200#localhost:$e2e_web#" -e "s#$http_port#$e2e_http#" "$dev/config/$name.json" >"$dev/config/$name-e2e.json"
   done
   grep -q '"flagme_test"' "$dev/config/iam-e2e.json" || fail "iam-e2e.json zeigt nicht auf flagme_test"
   test_db --exact a_fresh_schema_is_empty
+  sed -e "s#:$http_port#:$e2e_http#" "$root/web/proxy.conf.json" >"$dev/config/proxy-e2e.json"
   variant=-e2e
+  web_args=(--port "$e2e_web" --proxy-config "$dev/config/proxy-e2e.json")
   stop_e2e() {
     trap - INT TERM EXIT
     [[ ${#pids[@]} -eq 0 ]] || kill "${pids[@]}" 2>/dev/null || true
@@ -168,6 +172,7 @@ e2e() {
   link="$(cd "$dev" && "$root/services/iam/target/debug/flagme-iam-bootstrap" config/iam-e2e.json e2e | tail -n 1)"
   FLAGME_SETUP_LINK="$link" FLAGME_E2E_LOGS="$logs" node "$root/web/e2e/passkey.mjs" ||
     fail "e2e fehlgeschlagen, Logs: .dev/run/e2e-*.log"
+  stop_e2e # noch hier, danach sind die lokalen Variablen weg
 }
 
 case "${1:-}" in
