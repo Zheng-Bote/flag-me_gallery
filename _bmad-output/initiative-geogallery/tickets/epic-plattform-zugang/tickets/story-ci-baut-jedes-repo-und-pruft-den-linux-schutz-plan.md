@@ -3,7 +3,7 @@ title: 'CI baut jedes Repo und prüft den Linux-Schutz'
 type: feature
 ticket: '3'
 created: '2026-12-28'
-status: in-review
+status: built
 baseline_revision: 'cb01b04869d116a44acda80613b04b4be8c801ed'
 route: full
 route_source: auto
@@ -66,12 +66,12 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `.github/workflows/{security,rust,contracts}.yml` -- aufrufbare Abläufe; zum Erproben per Commit-SHA des Branches eingebunden, am Ende Tag `ci-v1` nach Freigabe
-- [ ] `deploy/systemd/` -- `sysusers.d`, je Service `.socket` und `.service`, Aufrufergruppen nach AD-9
-- [ ] `deploy/ci/` -- Skripte: PostgreSQL mit TLS, Einrichtung, Schutztests, Vergleich der `Cargo.lock`
-- [ ] `.github/workflows/linux.yml` -- aufrufbar; nimmt das auslösende Repo im PR-Stand, die übrigen von `main`
-- [ ] `flagme-{service-core,webauthn,iam,api,web}/.github/workflows/ci.yml` -- rufen die Abläufe auf
-- [ ] `deploy/ci/README.md` -- Aufbau und Einstellungen je Repo
+- [x] `.github/workflows/{security,rust,contracts}.yml` -- aufrufbare Abläufe; zum Erproben per Commit-SHA des Branches eingebunden, am Ende Tag `ci-v1` nach Freigabe
+- [x] `deploy/systemd/` -- `sysusers.d`, je Service `.socket` und `.service`, Aufrufergruppen nach AD-9
+- [x] `deploy/ci/` -- Skripte: PostgreSQL mit TLS, Einrichtung, Schutztests, Vergleich der `Cargo.lock`
+- [x] `.github/workflows/linux.yml` -- aufrufbar; nimmt das auslösende Repo im PR-Stand, die übrigen von `main`
+- [x] `flagme-{service-core,webauthn,iam,api,web}/.github/workflows/ci.yml` -- rufen die Abläufe auf
+- [x] `deploy/ci/README.md` -- Aufbau und Einstellungen je Repo
 
 **Acceptance Criteria:**
 - Given alle sechs Pull Requests, when CI läuft, then sind alle Prüfungen grün, auch nach dem Merge auf `main`.
@@ -84,7 +84,8 @@ context:
 - Einmalige Gegenproben in Kopien, alle rot wie erwartet: `contracts/fbs` vorhanden, veralteter erzeugter Rust-Code, geänderte `api.yaml` und veraltete Typen im Web, geänderte Testvektoren in service-core, zweiter abweichender Eintrag in einem `Cargo.lock`.
 - `cargo deny` scheiterte am falsch gesetzten `--config`; es ist eine globale Option.
 - OSV-Scanner meldet in webauthn RUSTSEC-2026-0543 (`chrono` ohne Betreuung, keine Schwachstelle). `chrono` steht nur als abgeschaltete Option von `serde_with` in `Cargo.lock` und wird nicht gebaut. Der Nutzer hat am 2026-12-28 eine Ausnahme bis 2027-06-30 freigegeben (`services/webauthn/osv-scanner.toml`); lokal geprüft: gültig grün, abgelaufen rot.
-- Die Repos rufen die Abläufe vorerst über den Branch auf; vor dem Merge auf `ci-v1` umstellen und `feat/ci-linux` aus den Auslösern nehmen.
+- Letzter Lauf im Haupt-Repo (`da77ccd`) ganz grün, mit allen Gegenproben. Davor zwei Fehler in den Prüfungen behoben: SQL-Tests ohne den ausgetauschten Crate, und eine Prüfung direkt nach dem Neustart; die Units nutzen seitdem `Type=exec`.
+- Alle Repos rufen die Abläufe über den Tag `ci-v1` auf. Dieser Stand läuft erst mit den Pull Requests, ebenso `linux.yml` in service-core mit den Services im Stand des PR.
 
 ## Plan Change Log
 

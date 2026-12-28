@@ -19,3 +19,7 @@
 - source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-erster-admin-richtet-seinen-passkey-ein-und-meldet-sich-an-plan.md`
   summary: Request-ID auch an iam und webauthn weitergeben, damit sich abgewiesene Anmeldungen im Log zuordnen lassen (Story 4).
   evidence: Den Grund einer Abweisung nennt nur das Log von webauthn, dort fehlt die ID.
+
+- source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-ci-baut-jedes-repo-und-pruft-den-linux-schutz-plan.md`
+  summary: Mit dem ersten FlatBuffers-Schema `flatc --conform` gegen den letzten Tag in `deploy/ci/contracts.sh` einrichten (AD-34).
+  evidence: Entscheidung des Nutzers vom 2026-12-28. Bis dahin scheitert CI, sobald `contracts/fbs` existiert. Der Vergleich der Vertragskopien in `web` und `service-core` aus dem älteren Eintrag ist mit dieser Story erledigt.
