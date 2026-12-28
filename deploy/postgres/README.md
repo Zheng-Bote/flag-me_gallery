@@ -47,10 +47,10 @@ sudo -u postgres psql -X -v ON_ERROR_STOP=1 -v db=flagme_test -v keep_passwords=
 In `pg_hba.conf` vor der ersten Zeile, die Anmeldungen aus dem Netz erlaubt:
 
 ```
-hostnossl  flagme  all  all  reject
+hostnossl  flagme,flagme_test  all  all  reject
 ```
 
-Die Zeile betrifft nur die Datenbank `flagme`. Vor dem Aktivieren prüfen, `error` muss überall leer sein:
+Es gilt die erste passende Zeile: Weiter unten bliebe sie ohne Wirkung und ohne Fehlermeldung. Andere Datenbanken betrifft sie nicht. Vor dem Aktivieren prüfen, `error` muss überall leer sein:
 
 ```sql
 SELECT line_number, type, database, address, auth_method, error FROM pg_hba_file_rules;
