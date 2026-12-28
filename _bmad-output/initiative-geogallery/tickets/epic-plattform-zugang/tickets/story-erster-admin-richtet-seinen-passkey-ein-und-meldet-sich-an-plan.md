@@ -3,8 +3,8 @@ title: 'Erster Admin richtet seinen Passkey ein und meldet sich an'
 type: feature
 ticket: '2'
 created: '2026-12-28'
-status: draft
-baseline_revision: ''
+status: in-progress
+baseline_revision: '1edce940fe8fff779d4bd8f666c1623ff0da8507'
 route: full
 route_source: auto
 risk: high

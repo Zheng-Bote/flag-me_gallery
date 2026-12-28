@@ -1,0 +1,8 @@
+# Erlaubte Aufrufer je Methode (AD-38). Durchgesetzt ab Story 4.
+flagme.iam.v1.AuthService/StartSetup: [api]
+flagme.iam.v1.AuthService/FinishSetup: [api]
+flagme.iam.v1.AuthService/StartLogin: [api]
+flagme.iam.v1.AuthService/FinishLogin: [api]
+flagme.iam.v1.AuthService/ResolveSession: [api]
+flagme.iam.v1.AuthService/Logout: [api]
+grpc.health.v1.Health/Check: [api]

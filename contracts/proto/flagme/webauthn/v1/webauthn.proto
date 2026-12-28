@@ -1,0 +1,63 @@
+syntax = "proto3";
+
+package flagme.webauthn.v1;
+
+// Prüft Passkeys und besitzt keine Daten (AD-24). Alle Bytes-Felder außer
+// `credential_id` sind für iam undurchsichtig und werden unverändert gespeichert.
+//
+// Fehler: INVALID_ARGUMENT, wenn die Antwort des Browsers nicht zum Vorgang
+// passt oder ihre Prüfung scheitert. Den genauen Grund nennt nur das Log.
+service WebauthnService {
+  rpc StartRegistration(StartRegistrationRequest) returns (StartRegistrationResponse);
+  rpc FinishRegistration(FinishRegistrationRequest) returns (FinishRegistrationResponse);
+  rpc StartAuthentication(StartAuthenticationRequest) returns (StartAuthenticationResponse);
+  rpc FinishAuthentication(FinishAuthenticationRequest) returns (FinishAuthenticationResponse);
+}
+
+message StartRegistrationRequest {
+  // UUID in Textform; wird im Passkey als User Handle abgelegt.
+  string user_id = 1;
+  string user_name = 2;
+  string display_name = 3;
+  // Schon registrierte Passkeys des Kontos.
+  repeated bytes exclude_credential_ids = 4;
+}
+
+message StartRegistrationResponse {
+  // JSON für `navigator.credentials.create`.
+  string options_json = 1;
+  // Zwischenstand; bleibt auf dem Server und gilt für genau einen Abschluss.
+  bytes state = 2;
+}
+
+message FinishRegistrationRequest {
+  bytes state = 1;
+  // Antwort des Browsers als JSON.
+  string response_json = 2;
+}
+
+message FinishRegistrationResponse {
+  bytes credential_id = 1;
+  bytes credential = 2;
+}
+
+message StartAuthenticationRequest {}
+
+message StartAuthenticationResponse {
+  // JSON für `navigator.credentials.get`.
+  string options_json = 1;
+  bytes state = 2;
+}
+
+message FinishAuthenticationRequest {
+  bytes state = 1;
+  string response_json = 2;
+  // Der Passkey, den iam zur `id` der Antwort gefunden hat, und sein Konto.
+  bytes credential = 3;
+  string user_id = 4;
+}
+
+message FinishAuthenticationResponse {
+  // Neuer Stand des Passkeys (Zähler); iam speichert ihn vor dem Anmelden.
+  bytes credential = 1;
+}

@@ -1,6 +1,6 @@
 [package]
 name = "flagme-contracts"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.101"
 license = "Apache-2.0"
@@ -10,6 +10,8 @@ publish = false
 
 [dependencies]
 prost = "=0.14.6"
+tonic = "=0.14.11"
+tonic-prost = "=0.14.11"
 
 [lints.rust]
 unsafe_code = "forbid"

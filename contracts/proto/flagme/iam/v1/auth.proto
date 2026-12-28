@@ -1,0 +1,72 @@
+syntax = "proto3";
+
+package flagme.iam.v1;
+
+import "flagme/common/v1/principal.proto";
+
+// Einrichten, Anmelden und Sessions. Tokens sind 32 zufällige Byte in Base64url
+// ohne Auffüllung; iam speichert nur ihren SHA-256.
+//
+// Fehler:
+//   NOT_FOUND          Einrichtungslink unbekannt, abgelaufen, ersetzt oder benutzt
+//   INVALID_ARGUMENT   Vorgang unbekannt oder abgelaufen, oder Prüfung gescheitert
+//   UNAUTHENTICATED    keine gültige Session
+//   UNAVAILABLE        Datenbank oder webauthn nicht erreichbar
+service AuthService {
+  rpc StartSetup(StartSetupRequest) returns (StartSetupResponse);
+  // Verbraucht den Link und meldet das Konto an.
+  rpc FinishSetup(FinishSetupRequest) returns (FinishSetupResponse);
+  rpc StartLogin(StartLoginRequest) returns (StartLoginResponse);
+  rpc FinishLogin(FinishLoginRequest) returns (FinishLoginResponse);
+  rpc ResolveSession(ResolveSessionRequest) returns (ResolveSessionResponse);
+  // Beendet die Session; eine unbekannte ist kein Fehler.
+  rpc Logout(LogoutRequest) returns (LogoutResponse);
+}
+
+message StartSetupRequest {
+  string link_token = 1;
+}
+
+message StartSetupResponse {
+  string ceremony_id = 1;
+  string options_json = 2;
+}
+
+message FinishSetupRequest {
+  string ceremony_id = 1;
+  string response_json = 2;
+}
+
+message FinishSetupResponse {
+  string session_token = 1;
+}
+
+message StartLoginRequest {}
+
+message StartLoginResponse {
+  string ceremony_id = 1;
+  string options_json = 2;
+}
+
+message FinishLoginRequest {
+  string ceremony_id = 1;
+  string response_json = 2;
+}
+
+message FinishLoginResponse {
+  string session_token = 1;
+}
+
+message ResolveSessionRequest {
+  string session_token = 1;
+}
+
+message ResolveSessionResponse {
+  flagme.common.v1.Principal principal = 1;
+}
+
+message LogoutRequest {
+  string session_token = 1;
+}
+
+message LogoutResponse {}
