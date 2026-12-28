@@ -22,6 +22,8 @@ openssl x509 -req -in server.csr -CA flagme-ca.crt -CAkey flagme-ca.key -CAcreat
   -days 800 -extfile server.ext -out server.crt
 ```
 
+Verbindest du dich über eine IP-Adresse, steht im Zertifikat `IP:` statt `DNS:`, zum Beispiel `subjectAltName=IP:192.0.2.5`.
+
 macOS lehnt Serverzertifikate mit mehr als 825 Tagen Laufzeit oder ohne `serverAuth` ab.
 
 `server.crt` und `server.key` gehören dem Benutzer `postgres` (Schlüssel mit Modus `0600`). Trage beide als `ssl_cert_file` und `ssl_key_file` ein, setze `ssl = on` und lade die Konfiguration neu (`SELECT pg_reload_conf();`). Prüfe vorher, ob andere Anwendungen dieses Servers das bisherige Zertifikat prüfen. `flagme-ca.crt` kopierst du auf den Mac, `flagme-ca.key` bleibt auf dem Server.
