@@ -26,6 +26,9 @@ pub struct FinishSetupRequest {
 pub struct FinishSetupResponse {
     #[prost(string, tag = "1")]
     pub session_token: ::prost::alloc::string::String,
+    /// Das angemeldete Konto, damit die api nicht erneut fragen muss.
+    #[prost(message, optional, tag = "2")]
+    pub principal: ::core::option::Option<super::super::common::v1::Principal>,
 }
 #[allow(clippy::all)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
@@ -51,6 +54,9 @@ pub struct FinishLoginRequest {
 pub struct FinishLoginResponse {
     #[prost(string, tag = "1")]
     pub session_token: ::prost::alloc::string::String,
+    /// Das angemeldete Konto, damit die api nicht erneut fragen muss.
+    #[prost(message, optional, tag = "2")]
+    pub principal: ::core::option::Option<super::super::common::v1::Principal>,
 }
 #[allow(clippy::all)]
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -93,6 +99,7 @@ pub mod auth_service_client {
     /// INVALID_ARGUMENT   Vorgang unbekannt oder abgelaufen, oder Prüfung gescheitert
     /// UNAUTHENTICATED    keine gültige Session
     /// UNAVAILABLE        Datenbank oder webauthn nicht erreichbar
+    /// INTERNAL           Defekt, etwa fehlende Rechte oder altes Schema; Wiederholen hilft nicht
     #[derive(Debug, Clone)]
     pub struct AuthServiceClient<T> {
         inner: tonic::client::Grpc<T>,
@@ -382,6 +389,7 @@ pub mod auth_service_server {
     /// INVALID_ARGUMENT   Vorgang unbekannt oder abgelaufen, oder Prüfung gescheitert
     /// UNAUTHENTICATED    keine gültige Session
     /// UNAVAILABLE        Datenbank oder webauthn nicht erreichbar
+    /// INTERNAL           Defekt, etwa fehlende Rechte oder altes Schema; Wiederholen hilft nicht
     #[derive(Debug)]
     pub struct AuthServiceServer<T> {
         inner: Arc<T>,

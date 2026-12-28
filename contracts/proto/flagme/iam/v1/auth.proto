@@ -12,6 +12,7 @@ import "flagme/common/v1/principal.proto";
 //   INVALID_ARGUMENT   Vorgang unbekannt oder abgelaufen, oder Prüfung gescheitert
 //   UNAUTHENTICATED    keine gültige Session
 //   UNAVAILABLE        Datenbank oder webauthn nicht erreichbar
+//   INTERNAL           Defekt, etwa fehlende Rechte oder altes Schema; Wiederholen hilft nicht
 service AuthService {
   rpc StartSetup(StartSetupRequest) returns (StartSetupResponse);
   // Verbraucht den Link und meldet das Konto an.
@@ -39,6 +40,8 @@ message FinishSetupRequest {
 
 message FinishSetupResponse {
   string session_token = 1;
+  // Das angemeldete Konto, damit die api nicht erneut fragen muss.
+  flagme.common.v1.Principal principal = 2;
 }
 
 message StartLoginRequest {}
@@ -55,6 +58,8 @@ message FinishLoginRequest {
 
 message FinishLoginResponse {
   string session_token = 1;
+  // Das angemeldete Konto, damit die api nicht erneut fragen muss.
+  flagme.common.v1.Principal principal = 2;
 }
 
 message ResolveSessionRequest {
