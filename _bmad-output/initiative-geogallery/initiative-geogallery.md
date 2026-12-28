@@ -9,6 +9,7 @@ companions:
   - _bmad-output/initiative-geogallery/architecture-geogallery/architecture-geogallery.md
 after: []
 risk: high
+status: in-progress
 ---
 
 # FlagMe - The Geo Gallery
