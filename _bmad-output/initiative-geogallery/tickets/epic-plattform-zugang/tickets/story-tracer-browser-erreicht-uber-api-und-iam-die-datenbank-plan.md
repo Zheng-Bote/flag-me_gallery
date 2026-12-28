@@ -3,7 +3,7 @@ title: 'Tracer: Browser erreicht über api und iam die Datenbank'
 type: feature
 ticket: '1'
 created: '2026-12-28'
-status: in-review
+status: built
 baseline_revision: '020d9c084696e9385fa9809e8aa0994d55f3e60a'
 route: full
 route_source: auto
