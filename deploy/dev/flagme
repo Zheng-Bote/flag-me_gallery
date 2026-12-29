@@ -92,12 +92,18 @@ setup() {
   read -r -p "Port [5432]: " port
   port="${port:-5432}"
   [[ "$port" =~ ^[0-9]{1,5}$ ]] || fail "Port ungültig"
-  read -r -p "Pfad zum CA-Zertifikat (leer = Zertifikatsstellen des Systems): " ca
-  if [[ -n "$ca" ]]; then
+  # Ein erneuter Aufruf darf das eigene Zertifikat nicht unbemerkt verlieren.
+  if [[ -f "$dev/config/db-ca.crt" ]]; then
+    read -r -p "Pfad zum CA-Zertifikat (leer = gespeichertes behalten, - = Zertifikatsstellen des Systems): " ca
+    ca="${ca:-$dev/config/db-ca.crt}"
+  else
+    read -r -p "Pfad zum CA-Zertifikat (leer = Zertifikatsstellen des Systems): " ca
+  fi
+  if [[ -n "$ca" && "$ca" != - ]]; then
     ca="${ca/#\~\//$HOME/}"
     grep -q "BEGIN CERTIFICATE" "$ca" || fail "$ca ist kein PEM-Zertifikat"
     if grep -q "PRIVATE KEY" "$ca"; then fail "$ca enthält einen privaten Schlüssel"; fi
-    cp "$ca" "$dev/config/db-ca.crt"
+    [[ "$ca" -ef "$dev/config/db-ca.crt" ]] || cp "$ca" "$dev/config/db-ca.crt"
     ca_json=', "ca_file": "config/db-ca.crt"'
   fi
   for name in iam iam-owner api api-owner; do

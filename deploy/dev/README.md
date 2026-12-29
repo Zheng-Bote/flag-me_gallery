@@ -12,7 +12,7 @@ deploy/dev/flagme bootstrap <name>   # einmalig, im zweiten Terminal
 
 `bootstrap` legt den ersten Admin an und gibt einen Link aus, der 24 Stunden gilt. In Chrome öffnen und den Passkey bestätigen; danach geht es über <http://localhost:4200/> ohne Link. Ein erneuter Aufruf ersetzt den Link, solange noch kein Passkey eingerichtet ist. <http://localhost:4200/status> zeigt den Zustand aller Teile. Schlüssel, verschlüsselte Passwörter und Sockets liegen in `.dev/`, das Git ignoriert.
 
-`setup` fragt Passwörter verdeckt ab. Ein erneuter Aufruf schreibt alle Einstellungen neu, schon gespeicherte Passwörter dürfen bleiben.
+`setup` fragt Passwörter verdeckt ab. Ein erneuter Aufruf schreibt alle Einstellungen neu, schon gespeicherte Passwörter und das CA-Zertifikat dürfen bleiben.
 
 SQL-Tests von iam und api: `deploy/dev/flagme test-db`, braucht die Datenbank `flagme_test` (siehe `deploy/postgres`). Der ganze Ablauf in Chrome mit virtuellem Passkey, danach der Vergleich mit dem Audit-Log: `deploy/dev/flagme e2e`. Beide löschen den Inhalt von `flagme_test` und rühren `flagme` nicht an.
 
