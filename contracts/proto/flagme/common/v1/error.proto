@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package flagme.common.v1;
+
+// Fachlicher Grund einer Ablehnung (AD-11). Er steht mit dem vollen Namen des
+// Werts als `google.rpc.ErrorInfo.reason` in den Statusdetails, `domain` ist
+// `flagme`. Welchen Envelope-`code` die api daraus macht, legt die Crate
+// `flagme-contracts` fest.
+enum ErrorReason {
+  ERROR_REASON_UNSPECIFIED = 0;
+  // Einrichtungslink unbekannt, abgelaufen, ersetzt oder benutzt.
+  ERROR_REASON_SETUP_LINK_INVALID = 1;
+  // Einrichtung abgewiesen: Vorgang ungültig oder Prüfung gescheitert.
+  ERROR_REASON_SETUP_REJECTED = 2;
+  // Anmeldung abgewiesen: Vorgang ungültig oder Prüfung gescheitert.
+  ERROR_REASON_LOGIN_REJECTED = 3;
+  // Keine gültige Session.
+  ERROR_REASON_SESSION_INVALID = 4;
+}

@@ -3,6 +3,7 @@
 - source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-tracer-browser-erreicht-uber-api-und-iam-die-datenbank-plan.md`
   summary: Request-ID als gRPC-Metadatum weitergeben und in jede Logzeile schreiben (Story 4).
   evidence: `service_core::health::check` hat keinen Parameter dafür; die Konvention verlangt es.
+  status: erledigt mit Story 4 (`service-core` 0.3.0)
 
 - source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-tracer-browser-erreicht-uber-api-und-iam-die-datenbank-plan.md`
   summary: Kopien der Verträge in `web` und `service-core` automatisch mit dem Git-Tag vergleichen (Story 3, CI).
@@ -15,10 +16,12 @@
 - source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-erster-admin-richtet-seinen-passkey-ein-und-meldet-sich-an-plan.md`
   summary: Deadlines nach AD-11 weitergeben, gestaffelt statt überall 10 Sekunden, und als `DEADLINE_EXCEEDED` melden (Story 4).
   evidence: `uds_channel` setzt nur eine feste Obergrenze; api und iam warten gleich lang, die api kann also vor iam aufgeben.
+  status: erledigt mit Story 4 (`service-core` 0.3.0)
 
 - source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-erster-admin-richtet-seinen-passkey-ein-und-meldet-sich-an-plan.md`
   summary: Request-ID auch an iam und webauthn weitergeben, damit sich abgewiesene Anmeldungen im Log zuordnen lassen (Story 4).
   evidence: Den Grund einer Abweisung nennt nur das Log von webauthn, dort fehlt die ID.
+  status: erledigt mit Story 4 (`service-core` 0.3.0)
 
 - source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-ci-baut-jedes-repo-und-pruft-den-linux-schutz-plan.md`
   summary: Mit dem ersten FlatBuffers-Schema `flatc --conform` gegen den letzten Tag in `deploy/ci/contracts.sh` einrichten (AD-34).

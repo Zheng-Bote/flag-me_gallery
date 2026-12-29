@@ -3,14 +3,14 @@ title: 'Services nehmen nur Aufrufe aus dem erlaubten Graphen an'
 type: feature
 ticket: '4'
 created: '2026-12-28'
-status: ready-for-dev
-baseline_revision: ''
+status: built
+baseline_revision: '589679fa16246d9ffe86dd1131b80a0297ff8b3e'
 route: full
 route_source: auto
 risk: medium
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/initiative-geogallery/architecture-geogallery/architecture-geogallery.md'
@@ -68,11 +68,11 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `contracts/` 0.3.0 -- Enum `ErrorReason` in `flagme.common.v1`, Zuordnung zum Envelope-Code mit Vollständigkeitstest, Zugriffslisten im Crate
-- [ ] `libs/service-core` 0.3.0 -- `caller` (uid → Service über die User `flagme-<name>`), `server` und `client` (Zugriff, Restzeit, Request-ID), `logging`, `db` (Transaktion mit `statement_timeout`)
-- [ ] `services/webauthn`, `services/iam`, `services/api` -- Schichten nutzen, eigene Kopien entfernen; iam-Abfragen über die neue Transaktion; api setzt das Zeitbudget
-- [ ] `deploy/ci/linux-check.sh` -- fremder User, falsche Methode, gefälschter Name, abgelaufene Zeit, gleiche `requestId` in allen Logs, je mit Gegenprobe
-- [ ] `deploy/dev/`, READMEs, `deferred-work.md` -- nachziehen
+- [x] `contracts/` 0.3.0 -- Enum `ErrorReason` in `flagme.common.v1`, Zuordnung zum Envelope-Code mit Vollständigkeitstest, Zugriffslisten im Crate
+- [x] `libs/service-core` 0.3.0 -- `caller` (uid → Service über die User `flagme-<name>`), `server` und `client` (Zugriff, Restzeit, Request-ID), `logging`, `db` (Transaktion mit `statement_timeout`)
+- [x] `services/webauthn`, `services/iam`, `services/api` -- Schichten nutzen, eigene Kopien entfernen; iam-Abfragen über die neue Transaktion; api setzt das Zeitbudget
+- [x] `deploy/ci/linux-check.sh` -- fremder User, falsche Methode, gefälschter Name, abgelaufene Zeit, gleiche `requestId` in allen Logs, je mit Gegenprobe
+- [x] `deploy/dev/`, READMEs, `deferred-work.md` -- nachziehen
 
 **Acceptance Criteria:**
 - Given ein Aufruf an iam von einem anderen User als api, when er auf dem Linux-Runner ankommt, then endet er mit `PERMISSION_DENIED`, auch mit gefälschtem Namen.
@@ -81,9 +81,21 @@ context:
 
 ## Implementation Notes
 
+- Eigene Repos, je Branch `feat/call-graph` (lokal angelegt). Ausgangsstände: `libs/service-core` 8fb809a, `services/api` ab0f2de, `services/iam` a2393cd, `services/webauthn` af4849e; `web` bleibt unberührt.
+- Die Tags `contracts-v0.3.0` und `v0.3.0` gibt es noch nicht. Bis zum Push lokal gegen die Arbeitsstände bauen, ohne dass lokale Pfade in einem Manifest oder Lockfile bleiben. Nichts pushen, taggen oder committen; Lockfiles, die die neuen Tags brauchen, als offen melden.
+
 ## Plan Change Log
 
 ## Review Triage Log
+
+| Befund | Urteil | Weg | Beleg |
+|---|---|---|---|
+| Transaktion mit mehreren Anweisungen läuft über die Restzeit hinaus | medium | patch | `statement_timeout` gilt je Anweisung und wird nur einmal gemessen; `finish_setup` und `finish_login` haben mehrere. Die Matrix verlangt höchstens die Restzeit |
+| Client-Zeitlimit endet bei den Headern, `health::check` ohne Gesamtgrenze | medium | patch | tonics `GrpcTimeout` umfasst ebenso nur die Antwort-Future; die frühere Grenze um den ganzen Aufruf fiel weg. Übrige Aufrufe deckt die Grenze in api und die Server-Schicht ab |
+| Budget der api bricht die Anfrage nicht ab | medium | patch | `context::scope` setzt nur die Vorgabe; der Body wird innerhalb von `next.run` ohne Grenze gelesen |
+| Abgebrochene Anfrage fehlt im Log der api | medium | patch | Eintrag erst nach `next.run`; `CallLog` in `service-core` schreibt dagegen beim Verwerfen |
+| Startfehler schreiben freien Text ins Log | low | patch (nur README) | Pfad und Lesefehler der Einstellungen, keine Nutzerdaten und keine Geheimnisse; der Betreiber braucht sie. Falsch ist nur der Satz im README |
+| Gegenproben bestehen auch, wenn der Service nicht antwortet | medium | patch | `sabotaged` nimmt jeden Fehler an, `answers 7` scheitert auch bei leerem Status |
 
 ## Design Notes
 

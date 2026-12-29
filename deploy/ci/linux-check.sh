@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Belegt auf Linux, was macOS nicht zeigen kann (AD-9, AD-23, AD-26, AD-54).
+# Belegt auf Linux, was macOS nicht zeigen kann (AD-9, AD-11, AD-23, AD-26, AD-38, AD-54).
 #
 # Zu jedem Schutz gibt es eine Gegenprobe mit absichtlich aufgehobenem Schutz.
 # Bleibt die Prüfung dabei grün, prüft sie nichts, und der Lauf scheitert.
@@ -40,8 +40,8 @@ sabotaged() { # <text> <funktion> [<argumente>]
   ok "Gegenprobe bemerkt: $text"
 }
 
-request() { # <methode> <pfad>
-  curl --silent --show-error --max-time 15 --unix-socket /run/flagme/api.sock -X "$1" "http://localhost$2"
+request() { # <methode> <pfad> [<argumente für curl>]
+  curl --silent --show-error --max-time 15 --unix-socket /run/flagme/api.sock -X "$1" "${@:3}" "http://localhost$2"
 }
 
 healthy() { # iam prüft die Datenbank alle zwei Sekunden, daher kurz warten
@@ -153,6 +153,88 @@ unencrypted_refused() { # <datenbank>
   grep -q 'pg_hba.conf rejects' <<<"$output" || bad "$output"
 }
 
+printf '\0\0\0\0\0' >"$work/empty" # leere Protobuf-Nachricht im gRPC-Rahmen
+chmod 0644 "$work/empty"
+grpc() { # <benutzer> <service> <methode> [<argumente für curl>]; gibt den Statuscode aus
+  sudo -u "$1" curl --silent --show-error --max-time 15 --http2-prior-knowledge \
+    --unix-socket "/run/flagme/$2.sock" -H 'content-type: application/grpc' -H 'te: trailers' "${@:4}" \
+    --data-binary "@$work/empty" --output /dev/null --dump-header - "http://localhost/$3" |
+    tr -d '\r' | sed -n 's/^grpc-status: //p'
+}
+answers() { # <statuscode> <argumente wie grpc>
+  local got
+  got="$(grpc "${@:2}")"
+  [[ "$got" == "$1" ]] || bad "$2 → $4: Status '$got' statt $1"
+}
+start_login=flagme.iam.v1.AuthService/StartLogin
+start_authentication=flagme.webauthn.v1.WebauthnService/StartAuthentication
+health_check=grpc.health.v1.Health/Check
+
+other_passwd() { # <service> <sed-ausdruck>; der Service ordnet uids danach falsch zu
+  install -d -m 0755 /run/flagme-ci "/run/systemd/system/$1.service.d"
+  sed -E "$2" /etc/passwd >/run/flagme-ci/passwd
+  chmod 0644 /run/flagme-ci/passwd
+  printf '[Service]\nBindReadOnlyPaths=/run/flagme-ci/passwd:/etc/passwd\n' >"/run/systemd/system/$1.service.d/ci.conf"
+  systemctl daemon-reload
+  systemctl restart "$1.service"
+}
+real_passwd() { # <service>
+  rm "/run/systemd/system/$1.service.d/ci.conf"
+  systemctl daemon-reload
+  systemctl restart "$1.service"
+}
+
+no_dev_caller() { # <programm>; der Name als Metadatum fehlt in Linux-Builds
+  if grep -qaF x-flagme-caller "$1"; then bad "$1 enthält den Dev-Ersatz"; fi
+}
+
+db_admin() { sudo -u postgres psql -X -q -A -t -v ON_ERROR_STOP=1 -d "dbname=flagme application_name=flagme-ci" -c "$1"; }
+lock_ceremonies() { # Anmeldungen warten, bis die Sperre fällt
+  db_admin 'BEGIN; LOCK TABLE iam.ceremonies; SELECT pg_sleep(60)' >/dev/null 2>&1 &
+  for _ in $(seq 50); do
+    [[ "$(db_admin "SELECT count(*) FROM pg_locks WHERE relation = 'iam.ceremonies'::regclass AND mode = 'AccessExclusiveLock' AND granted")" != 1 ]] || return 0
+    sleep 0.1
+  done
+  bad "Tabelle nicht gesperrt"
+}
+unlock_ceremonies() {
+  db_admin "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = 'flagme-ci' AND query LIKE '%pg_sleep(60)%' AND pid <> pg_backend_pid()" >/dev/null
+  wait || true
+}
+milliseconds() { echo $(($(date +%s%N) / 1000000)); }
+within() { # <von> <bis> <beginn>, alles in Millisekunden
+  local took=$(($(milliseconds) - $3))
+  ((took >= $1 && took <= $2)) || bad "dauerte $took ms statt $1 bis $2"
+}
+
+call_expires() { # iam meldet den Ablauf selbst, und in der Datenbank läuft nichts weiter
+  local begin
+  begin="$(milliseconds)"
+  answers 4 flagme-api iam "$start_login" -H 'grpc-timeout: 1S'
+  within 800 3000 "$begin"
+  sleep 1
+  [[ "$(db_admin "SELECT count(*) FROM pg_stat_activity WHERE usename = 'iam_app' AND state = 'active' AND query LIKE 'INSERT INTO iam.ceremonies%'")" == 0 ]] ||
+    bad "Abfrage läuft nach dem Ablauf weiter"
+}
+
+request_expires() { # Budget der api: 5 Sekunden
+  local begin
+  begin="$(milliseconds)"
+  request POST /api/v1/login/start | jq -e '.status == 503 and .code == "SERVICE_UNAVAILABLE"' >/dev/null
+  within 4500 7000 "$begin"
+}
+
+logged_everywhere() { # <request-id>; jq scheitert auch an jeder Zeile, die kein JSON ist
+  local service
+  journalctl --sync
+  for service in "${services[@]}"; do
+    journalctl --quiet --output=cat "_SYSTEMD_UNIT=$service.service" |
+      jq -en --arg id "$1" --arg service "$service" '
+        [inputs | select(.requestId == $id and .service == $service and (.ts | type) == "string" and (.level | type) == "string")]
+        | length > 0' >/dev/null || bad "$service: kein Eintrag mit $1"
+  done
+}
+
 echo "== Socket Activation"
 for service in "${services[@]}"; do expect "$service läuft vor der ersten Anfrage nicht" inactive "$service"; done
 expect "erste Anfrage startet alles, alle Teile gesund" healthy
@@ -201,6 +283,47 @@ expect "api kennt den Port für den Mac nicht" refuses flagme-api "unknown field
 for service in "${services[@]}"; do
   expect "$service bindet ohne systemd keinen Socket" refuses "flagme-$service" "systemd hat keinen passenden Socket" "/opt/flagme/bin/flagme-$service" "/etc/flagme/$service.json"
 done
+
+echo "== Aufrufgraph"
+# Den Socket erreicht ein fremder User sonst gar nicht; hier zählt die zweite Sperre.
+chmod 0666 /run/flagme/iam.sock
+expect "api ruft iam auf" answers 0 flagme-api iam "$start_login"
+expect "fremder User wird abgewiesen" answers 7 flagme-migrate iam "$start_login"
+expect "fremder User wird auch mit falschem Namen abgewiesen" answers 7 flagme-migrate iam "$start_login" -H 'x-flagme-caller: api'
+other_passwd iam "s/^(flagme-api:[^:]*:)[0-9]+/\\1$(id -u flagme-migrate)/"
+expect "mit vertauschter uid gilt der fremde User als api" answers 0 flagme-migrate iam "$start_login"
+sabotaged "iam hält den fremden User für die api" answers 7 flagme-migrate iam "$start_login"
+sabotaged "dasselbe mit falschem Namen" answers 7 flagme-migrate iam "$start_login" -H 'x-flagme-caller: api'
+real_passwd iam
+expect "danach wieder abgewiesen" answers 7 flagme-migrate iam "$start_login"
+chmod 0660 /run/flagme/iam.sock
+expect "unbekannte Methode wird abgewiesen" answers 7 flagme-api iam flagme.iam.v1.AuthService/Unknown
+expect "iam ruft webauthn auf" answers 0 flagme-iam webauthn "$start_authentication"
+expect "api darf in webauthn keine Passkeys prüfen" answers 7 flagme-api webauthn "$start_authentication"
+expect "api darf webauthn nach Health fragen" answers 0 flagme-api webauthn "$health_check"
+other_passwd webauthn "s/^(flagme-api:[^:]*:)[0-9]+/\\1$(id -u flagme-iam)/; s/^(flagme-iam:[^:]*:)[0-9]+/\\1$(id -u flagme-api)/"
+expect "mit vertauschten uids gilt die api als iam" answers 0 flagme-api webauthn "$start_authentication"
+sabotaged "webauthn verwechselt api und iam" answers 7 flagme-api webauthn "$start_authentication"
+real_passwd webauthn
+expect "danach wieder abgewiesen" answers 7 flagme-api webauthn "$start_authentication"
+for service in "${services[@]}"; do expect "$service enthält den Namen als Metadatum nicht" no_dev_caller "/opt/flagme/bin/flagme-$service"; done
+{ cat /opt/flagme/bin/flagme-iam; printf 'x-flagme-caller'; } >"$work/flagme-iam"
+sabotaged "Programm mit Dev-Ersatz" no_dev_caller "$work/flagme-iam"
+
+echo "== Zeitlimit"
+expect "alles gesund" healthy
+lock_ceremonies
+expect "abgelaufener Aufruf endet mit DEADLINE_EXCEEDED, auch in der Datenbank" call_expires
+expect "api antwortet nach ihrem Zeitbudget mit 503" request_expires
+unlock_ceremonies
+sabotaged "ohne Sperre läuft der Aufruf nicht ab" call_expires
+sabotaged "ohne Sperre läuft die Anfrage nicht ab" request_expires
+
+echo "== Logs"
+request_id="$(cat /proc/sys/kernel/random/uuid)"
+request POST /api/v1/login/start -H "X-Request-ID: $request_id" >/dev/null
+expect "api, iam und webauthn schreiben JSON mit derselben requestId" logged_everywhere "$request_id"
+sabotaged "requestId einer anderen Anfrage" logged_everywhere "$(cat /proc/sys/kernel/random/uuid)"
 
 echo "== Datenbank"
 for db in flagme flagme_test; do expect "$db lehnt unverschlüsselte Verbindungen ab" unencrypted_refused "$db"; done

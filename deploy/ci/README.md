@@ -6,7 +6,7 @@ Jedes Repo prüft Pull Requests und `main`. Die Abläufe liegen einmal hier in `
 | --- | --- |
 | `rust.yml` | Format, Clippy, Tests |
 | `security.yml` | Trivy, OSV-Scanner, `cargo audit`, `cargo deny` |
-| `linux.yml` | gleiche Stände in allen `Cargo.lock`, api, iam und webauthn als systemd-Units, SQL-Tests von iam mit PostgreSQL 18, Schutz nach AD-54 |
+| `linux.yml` | gleiche Stände in allen `Cargo.lock`, api, iam und webauthn als systemd-Units, SQL-Tests von iam mit PostgreSQL 18, Schutz nach AD-54, Aufrufgraph, Zeitlimits und Logs |
 | `ci.yml` | ruft die Abläufe auf; hier zusätzlich `contracts.sh` |
 
 ## Änderungen über mehrere Repos
@@ -31,7 +31,7 @@ Einmalig unter Settings → Rules → Rulesets, für den Branch `main`: „Requi
 ## Skripte
 
 - `linux-setup.sh` richtet den Runner ein: PostgreSQL mit TLS, Benutzer, Units aus `deploy/systemd/`. Passwörter, Schlüssel und Zertifikate entstehen bei jedem Lauf neu.
-- `linux-check.sh` prüft den Schutz. Zu jedem Schutz gibt es eine Gegenprobe mit aufgehobenem Schutz; bleibt sie unbemerkt, scheitert der Lauf.
+- `linux-check.sh` prüft den Schutz, den Aufrufgraphen mit echten gRPC-Aufrufen fremder Unix-User, abgelaufene Zeit und die gemeinsame `requestId` im Journal. Zu jedem Schutz gibt es eine Gegenprobe mit aufgehobenem Schutz; bleibt sie unbemerkt, scheitert der Lauf.
 - `contracts.sh` läuft auch lokal, braucht `buf` und `protoc`.
 
 `linux-setup.sh` und `linux-check.sh` ändern den Rechner und laufen nur auf einem GitHub-Runner.
