@@ -3,7 +3,7 @@ title: 'Audit-Log hält Anmeldungen und Kontoereignisse fest'
 type: feature
 ticket: '5'
 created: '2026-12-29'
-status: built
+status: done
 baseline_revision: 'a4feb572b2efab4702a9534f3efc76bd750b0aa4'
 route: full
 route_source: auto
