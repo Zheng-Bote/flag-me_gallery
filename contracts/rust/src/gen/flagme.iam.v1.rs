@@ -94,10 +94,13 @@ pub mod auth_service_client {
     /// Einrichten, Anmelden und Sessions. Tokens sind 32 zufällige Byte in Base64url
     /// ohne Auffüllung; iam speichert nur ihren SHA-256.
     ///
-    /// Fehler:
+    /// Fehler, fachliche mit Grund aus `flagme.common.v1.ErrorReason`:
     /// NOT_FOUND          Einrichtungslink unbekannt, abgelaufen, ersetzt oder benutzt
+    /// (SETUP_LINK_INVALID)
     /// INVALID_ARGUMENT   Vorgang unbekannt oder abgelaufen, oder Prüfung gescheitert
-    /// UNAUTHENTICATED    keine gültige Session
+    /// (SETUP_REJECTED, LOGIN_REJECTED)
+    /// UNAUTHENTICATED    keine gültige Session (SESSION_INVALID)
+    /// DEADLINE_EXCEEDED  Zeit des Aufrufs abgelaufen
     /// UNAVAILABLE        Datenbank oder webauthn nicht erreichbar
     /// INTERNAL           Defekt, etwa fehlende Rechte oder altes Schema; Wiederholen hilft nicht
     #[derive(Debug, Clone)]
@@ -384,10 +387,13 @@ pub mod auth_service_server {
     /// Einrichten, Anmelden und Sessions. Tokens sind 32 zufällige Byte in Base64url
     /// ohne Auffüllung; iam speichert nur ihren SHA-256.
     ///
-    /// Fehler:
+    /// Fehler, fachliche mit Grund aus `flagme.common.v1.ErrorReason`:
     /// NOT_FOUND          Einrichtungslink unbekannt, abgelaufen, ersetzt oder benutzt
+    /// (SETUP_LINK_INVALID)
     /// INVALID_ARGUMENT   Vorgang unbekannt oder abgelaufen, oder Prüfung gescheitert
-    /// UNAUTHENTICATED    keine gültige Session
+    /// (SETUP_REJECTED, LOGIN_REJECTED)
+    /// UNAUTHENTICATED    keine gültige Session (SESSION_INVALID)
+    /// DEADLINE_EXCEEDED  Zeit des Aufrufs abgelaufen
     /// UNAVAILABLE        Datenbank oder webauthn nicht erreichbar
     /// INTERNAL           Defekt, etwa fehlende Rechte oder altes Schema; Wiederholen hilft nicht
     #[derive(Debug)]

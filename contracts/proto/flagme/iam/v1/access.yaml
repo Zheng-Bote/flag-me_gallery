@@ -1,4 +1,4 @@
-# Erlaubte Aufrufer je Methode (AD-38). Durchgesetzt ab Story 4.
+# Erlaubte Aufrufer je Methode (AD-38). Durchgesetzt von `service-core`; was fehlt, ist verboten.
 flagme.iam.v1.AuthService/StartSetup: [api]
 flagme.iam.v1.AuthService/FinishSetup: [api]
 flagme.iam.v1.AuthService/StartLogin: [api]

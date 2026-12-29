@@ -1,4 +1,4 @@
-# Erlaubte Aufrufer je Methode (AD-38). Durchgesetzt ab Story 4.
+# Erlaubte Aufrufer je Methode (AD-38). Durchgesetzt von `service-core`; was fehlt, ist verboten.
 flagme.webauthn.v1.WebauthnService/StartRegistration: [iam]
 flagme.webauthn.v1.WebauthnService/FinishRegistration: [iam]
 flagme.webauthn.v1.WebauthnService/StartAuthentication: [iam]

@@ -3,6 +3,7 @@
 - source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-tracer-browser-erreicht-uber-api-und-iam-die-datenbank-plan.md`
   summary: Request-ID als gRPC-Metadatum weitergeben und in jede Logzeile schreiben (Story 4).
   evidence: `service_core::health::check` hat keinen Parameter dafür; die Konvention verlangt es.
+  status: erledigt mit Story 4 (`service-core` 0.3.0)
 
 - source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-tracer-browser-erreicht-uber-api-und-iam-die-datenbank-plan.md`
   summary: Kopien der Verträge in `web` und `service-core` automatisch mit dem Git-Tag vergleichen (Story 3, CI).
@@ -15,11 +16,17 @@
 - source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-erster-admin-richtet-seinen-passkey-ein-und-meldet-sich-an-plan.md`
   summary: Deadlines nach AD-11 weitergeben, gestaffelt statt überall 10 Sekunden, und als `DEADLINE_EXCEEDED` melden (Story 4).
   evidence: `uds_channel` setzt nur eine feste Obergrenze; api und iam warten gleich lang, die api kann also vor iam aufgeben.
+  status: erledigt mit Story 4 (`service-core` 0.3.0)
 
 - source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-erster-admin-richtet-seinen-passkey-ein-und-meldet-sich-an-plan.md`
   summary: Request-ID auch an iam und webauthn weitergeben, damit sich abgewiesene Anmeldungen im Log zuordnen lassen (Story 4).
   evidence: Den Grund einer Abweisung nennt nur das Log von webauthn, dort fehlt die ID.
+  status: erledigt mit Story 4 (`service-core` 0.3.0)
 
 - source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-ci-baut-jedes-repo-und-pruft-den-linux-schutz-plan.md`
   summary: Mit dem ersten FlatBuffers-Schema `flatc --conform` gegen den letzten Tag in `deploy/ci/contracts.sh` einrichten (AD-34).
   evidence: Entscheidung des Nutzers vom 2026-12-28. Bis dahin scheitert CI, sobald `contracts/fbs` existiert. Der Vergleich der Vertragskopien in `web` und `service-core` aus dem älteren Eintrag ist mit dieser Story erledigt.
+
+- source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-services-nehmen-nur-aufrufe-aus-dem-erlaubten-graphen-an-plan.md`
+  summary: OTel-Export aller Services an den lokalen Collector einbauen (Teil von Story 4).
+  evidence: Entscheidung des Nutzers vom 2026-12-28; es gibt noch keinen Collector. api und webauthn haben unter systemd kein Netz (`PrivateNetwork`), der Collector braucht dort einen Unix-Socket.

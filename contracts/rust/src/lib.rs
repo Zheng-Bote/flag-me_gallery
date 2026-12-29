@@ -21,6 +21,9 @@ pub mod webauthn {
     }
 }
 
+/// Erlaubte Aufrufer je Methode (AD-38).
+pub mod access;
+
 /// Namen der Einträge in gRPC Health (`grpc.health.v1`).
 pub mod health {
     /// Gesamtzustand eines Service, einschließlich seiner Datenbank.
@@ -78,9 +81,26 @@ impl ApiCode {
     }
 }
 
+impl common::v1::ErrorReason {
+    /// Envelope-Code eines fachlichen Grundes (AD-11). Ohne Auffangzweig, damit ein
+    /// neuer Grund ohne Zuordnung nicht übersetzt.
+    #[must_use]
+    pub const fn api_code(self) -> Option<ApiCode> {
+        match self {
+            Self::Unspecified => None,
+            Self::SetupLinkInvalid => Some(ApiCode::SetupLinkInvalid),
+            Self::SetupRejected => Some(ApiCode::SetupFailed),
+            Self::LoginRejected => Some(ApiCode::LoginFailed),
+            Self::SessionInvalid => Some(ApiCode::Unauthenticated),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::ApiCode;
+    use super::access;
+    use super::common::v1::ErrorReason;
 
     #[test]
     fn codes_match_openapi() {
@@ -96,17 +116,38 @@ mod tests {
         assert_eq!(listed, known);
     }
 
+    #[test]
+    fn every_reason_has_an_api_code() {
+        let proto = include_str!("../../proto/flagme/common/v1/error.proto");
+        let names: Vec<&str> = proto
+            .lines()
+            .filter_map(|l| l.trim().strip_suffix(';')?.split_once(" = "))
+            .map(|(name, _)| name)
+            .filter(|name| name.starts_with("ERROR_REASON_"))
+            .collect();
+        assert_eq!(names.len(), 5);
+        for name in names {
+            let reason = ErrorReason::from_str_name(name).unwrap();
+            assert_eq!(reason.as_str_name(), name);
+            assert_eq!(
+                reason.api_code().is_none(),
+                reason == ErrorReason::Unspecified,
+                "{name}"
+            );
+        }
+    }
+
     /// Jede Methode der Protos hat genau einen Eintrag in ihrer `access.yaml` (AD-38).
     #[test]
     fn access_lists_cover_all_methods() {
         for (proto, access) in [
             (
                 include_str!("../../proto/flagme/iam/v1/auth.proto"),
-                include_str!("../../proto/flagme/iam/v1/access.yaml"),
+                access::IAM,
             ),
             (
                 include_str!("../../proto/flagme/webauthn/v1/webauthn.proto"),
-                include_str!("../../proto/flagme/webauthn/v1/access.yaml"),
+                access::WEBAUTHN,
             ),
         ] {
             let word = |prefix: &str, end: char| -> Vec<String> {
@@ -122,11 +163,7 @@ mod tests {
                 .map(|m| format!("{}.{}/{m}", package[0], service[0]))
                 .collect();
             expected.push("grpc.health.v1.Health/Check".into());
-            let listed: Vec<&str> = access
-                .lines()
-                .filter(|l| !l.starts_with('#'))
-                .filter_map(|l| l.split(": ").next())
-                .collect();
+            let listed: Vec<&str> = access.rules().map(|(method, _)| method).collect();
             assert_eq!(listed, expected);
         }
     }

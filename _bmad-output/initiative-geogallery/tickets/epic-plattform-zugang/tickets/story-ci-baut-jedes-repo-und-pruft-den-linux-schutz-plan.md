@@ -3,7 +3,7 @@ title: 'CI baut jedes Repo und prüft den Linux-Schutz'
 type: feature
 ticket: '3'
 created: '2026-12-28'
-status: built
+status: done
 baseline_revision: 'cb01b04869d116a44acda80613b04b4be8c801ed'
 route: full
 route_source: auto

@@ -11,6 +11,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .out_dir(root.join("rust/src/gen"))
         .compile_protos(
             &[
+                proto.join("flagme/common/v1/error.proto"),
                 proto.join("flagme/common/v1/principal.proto"),
                 proto.join("flagme/iam/v1/auth.proto"),
                 proto.join("flagme/webauthn/v1/webauthn.proto"),
