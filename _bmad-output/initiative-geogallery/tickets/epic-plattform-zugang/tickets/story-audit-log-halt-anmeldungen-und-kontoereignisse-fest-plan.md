@@ -3,14 +3,14 @@ title: 'Audit-Log hält Anmeldungen und Kontoereignisse fest'
 type: feature
 ticket: '5'
 created: '2026-12-29'
-status: ready-for-dev
-baseline_revision: ''
+status: built
+baseline_revision: 'a4feb572b2efab4702a9534f3efc76bd750b0aa4'
 route: full
 route_source: auto
 risk: medium
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/initiative-geogallery/architecture-geogallery/architecture-geogallery.md'
@@ -68,16 +68,16 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `contracts/` 0.4.0 -- `flagme.iam.v1.AuditService` mit `ListEvents` (älteste zuerst, begrenzte Anzahl) und `AckEvents` (IDs), Enum der Ereignisarten, `access.yaml` nur für `api`
-- [ ] `libs/service-core` 0.4.0 -- Datenbankzugang je Rolle, Pool, Fehlerklassen und Prüfung der Schemaversion aus iam übernehmen, Service und Schema als Parameter
-- [ ] `services/iam/` -- Migration `0003` mit Outbox und Rechten, `MIN_SCHEMA_VERSION` anheben; Ereignis in der Transaktion von Bootstrap, Einrichtung, Anmeldung, Abmeldung; `AuditService`; SQL-Tests je Matrixzeile
-- [ ] `services/api/` -- Migration des Schemas `audit`, Programm `flagme-api-migrate`, Einstellung `access`; Modul `audit` mit Abholer; SQL-Tests, auch dass `api_app` nicht ändern oder löschen darf
-- [ ] `services/webauthn/` -- nur auf `service-core` 0.4.0 heben (gleicher Stand in allen Repos)
-- [ ] `deploy/postgres/setup.sql` -- `api_owner`, `api_app`, Schema `audit`; mehrfach ausführbar, bestehende Passwörter von iam müssen nicht neu gesetzt werden
-- [ ] `deploy/dev/flagme` -- Zugang, Migration, SQL-Tests und `e2e` auch für die api
-- [ ] `deploy/systemd/api.service`, `deploy/ci/`, `.github/workflows/linux.yml` -- Netz wie iam, Zugang und Migration; Prüfungen: Einträge nach Bootstrap vorhanden, `api_app` kann nicht ändern oder löschen, `iam_app` erreicht `audit` nicht, je mit Gegenprobe
-- [ ] `web/e2e/` bzw. `deploy/dev/flagme e2e` -- nach dem Ablauf die Einträge in `audit` prüfen
-- [ ] `architecture-geogallery.md` (AD-35), `deferred-work.md`, READMEs -- nachziehen
+- [x] `contracts/` 0.4.0 -- `flagme.iam.v1.AuditService` mit `ListEvents` (älteste zuerst, begrenzte Anzahl) und `AckEvents` (IDs), Enum der Ereignisarten, `access.yaml` nur für `api`
+- [x] `libs/service-core` 0.4.0 -- Datenbankzugang je Rolle, Pool, Fehlerklassen und Prüfung der Schemaversion aus iam übernehmen, Service und Schema als Parameter
+- [x] `services/iam/` -- Migration `0003` mit Outbox und Rechten, `MIN_SCHEMA_VERSION` anheben; Ereignis in der Transaktion von Bootstrap, Einrichtung, Anmeldung, Abmeldung; `AuditService`; SQL-Tests je Matrixzeile
+- [x] `services/api/` -- Migration des Schemas `audit`, Programm `flagme-api-migrate`, Einstellung `access`; Modul `audit` mit Abholer; SQL-Tests, auch dass `api_app` nicht ändern oder löschen darf
+- [x] `services/webauthn/` -- nur auf `service-core` 0.4.0 heben (gleicher Stand in allen Repos)
+- [x] `deploy/postgres/setup.sql` -- `api_owner`, `api_app`, Schema `audit`; mehrfach ausführbar, bestehende Passwörter von iam müssen nicht neu gesetzt werden
+- [x] `deploy/dev/flagme` -- Zugang, Migration, SQL-Tests und `e2e` auch für die api
+- [x] `deploy/systemd/api.service`, `deploy/ci/`, `.github/workflows/linux.yml` -- Netz wie iam, Zugang und Migration; Prüfungen: Einträge nach Bootstrap vorhanden, `api_app` kann nicht ändern oder löschen, `iam_app` erreicht `audit` nicht, je mit Gegenprobe
+- [x] `web/e2e/` bzw. `deploy/dev/flagme e2e` -- nach dem Ablauf die Einträge in `audit` prüfen
+- [x] `architecture-geogallery.md` (AD-35), `deferred-work.md`, READMEs -- nachziehen
 
 **Acceptance Criteria:**
 - Given eine Anmeldung und Abmeldung im Browser, when man `audit` liest, then stehen dort beide Ereignisse mit Zeit, Konto-ID und der `X-Request-ID` der jeweiligen Antwort, ohne weitere Inhalte.
@@ -86,9 +86,23 @@ context:
 
 ## Implementation Notes
 
+- Eigene Repos, je Branch `feat/audit-log` (lokal angelegt). Ausgangsstände: `libs/service-core` 17541175f7739c26186df2f436dfccfa34a9a82d, `services/api` 666ef6e3ecf6ea9859755e2d17724b039ce375a2, `services/iam` 1fefa5136efb64ec4f6497851f8b44f886ed2c72, `services/webauthn` c4484dbccf98efc20f421a2af5f47df376787eff, `web` 16f0bd18d51b2a78038ca2cee00ac143410e462b.
+- Die Tags `contracts-v0.4.0` und `v0.4.0` gibt es noch nicht. Bis zum Push lokal gegen die Arbeitsstände bauen, ohne dass lokale Pfade in einem Manifest oder Lockfile bleiben. Nichts pushen, taggen oder committen; Lockfiles, die die neuen Tags brauchen, als offen melden.
+- Auf dem Datenbankserver fehlen `api_owner`, `api_app` und das Schema `audit`, bis der Nutzer `setup.sql` ausführt. Dateien mit Passwörtern oder Schlüsseln unter `.dev/config` nicht lesen und nicht ändern; nie gegen die Datenbank `flagme` testen.
+
 ## Plan Change Log
 
 ## Review Triage Log
+
+| Befund | Urteil | Weg | Beleg |
+|---|---|---|---|
+| Ab 100 unbekannten Ereignissen kommen neuere nicht mehr an | low | reject | Tritt nur auf, solange iam neuer ist als die api, und braucht über 100 Ereignisse neuer Art in dieser Zeit. Nichts geht verloren; mit der neuen api löst sich der Stau. Die Behebung bräuchte einen Cursor im Vertrag |
+| „Innerhalb einer Minute“ gilt nicht, wenn der erste Durchgang scheitert | low | reject | Stimmt, aber das Kriterium nennt keinen Ausfall; dafür gilt die Matrix: „kommen später nach“. Kürzere Wiederholung wäre zusätzliche Logik |
+| Zeitlimit des Abholers fest statt aus der Konfiguration (AD-11) | low | defer | AD-11 nennt das Relay ausdrücklich. Braucht eine neue Einstellung und eine öffentliche Funktion in `service-core`; gehört zum nächsten Eintrag |
+| Outbox-Übergabe nicht in `service-core` (AD-36) | low | defer | Heute gibt es genau eine Outbox und keine zweite Umsetzung. Ärger droht erst mit der Outbox von catalog (AD-15) |
+| `audit` nicht beschreibbar: Warnung ungeprüft | medium | patch | Keine Prüfung sieht nach der Warnung. An- und Abmeldung selbst sind belegt: `services/api/tests/auth.rs` läuft ganz ohne Datenbank und Abholer |
+| Zwei Schutzprüfungen ohne Gegenprobe | low | patch | `TRUNCATE` und `api_app` → iam; der Kopf des Skripts verspricht zu jedem Schutz eine |
+| `contracts.sh` vergleicht mit dem neuesten Tag (eigener Befund) | medium | defer | Bestand schon vorher: Ist das neue Tag gepusht, vergleicht der Lauf die Verträge mit sich selbst. Für 0.4.0 von Hand gegen `contracts-v0.3.0` geprüft: nichts bricht |
 
 ## Design Notes
 

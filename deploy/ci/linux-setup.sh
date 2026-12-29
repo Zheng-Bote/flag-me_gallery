@@ -42,7 +42,7 @@ systemctl restart postgresql@18-main.service
 for db in flagme flagme_test; do
   (cd / && sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -v db="$db" -v keep_passwords=1 -f -) <"$root/deploy/postgres/setup.sql"
 done
-for role in iam_app iam_owner; do
+for role in iam_app iam_owner api_app api_owner; do
   openssl rand -hex 24 >"$work/$role"
   # Über stdin, damit das Passwort in keiner Prozessliste steht.
   printf "ALTER ROLE %s PASSWORD '%s';\n" "$role" "$(cat "$work/$role")" |
@@ -53,7 +53,7 @@ echo "== Benutzer, Programme, Einstellungen"
 install -m 0644 "$root/deploy/systemd/flagme-sysusers.conf" /usr/lib/sysusers.d/flagme.conf
 systemd-sysusers flagme.conf
 install -d -m 0755 /opt/flagme /opt/flagme/bin /etc/flagme
-for program in flagme-{api,iam,webauthn,iam-migrate,iam-bootstrap,config}; do
+for program in flagme-{api,iam,webauthn,api-migrate,iam-migrate,iam-bootstrap,config}; do
   install -m 0755 "$bin/$program" /opt/flagme/bin/
 done
 install -m 0644 "$work/ca.crt" /etc/flagme/db-ca.crt
@@ -62,9 +62,9 @@ access() { # <rolle> <datenbank> <ordner> <name>
   printf '{"db":{"host":"localhost","port":5432,"database":"%s","user":"%s","ca_file":"/etc/flagme/db-ca.crt"},"secrets_file":"%s/%s.secrets.json","key_file":"%s/%s.key"}' \
     "$2" "$1" "$3" "$4" "$3" "$4"
 }
-seal() { # <rolle> <ordner> <name> <benutzer>
+seal() { # <rolle> <ordner> <name> <benutzer>; der Service steht vorn im Namen der Rolle
   /opt/flagme/bin/flagme-config keygen "$2/$3.key" k1
-  python3 -I "$root/deploy/ci/seal.py" "$work/$1" /opt/flagme/bin/flagme-config seal "$2/$3.key" "$2/$3.secrets.json" iam db_password
+  python3 -I "$root/deploy/ci/seal.py" "$work/$1" /opt/flagme/bin/flagme-config seal "$2/$3.key" "$2/$3.secrets.json" "${1%%_*}" db_password
   chown "$4:" "$2/$3.key" "$2/$3.secrets.json"
 }
 config() { # <benutzer> <pfad>; Inhalt von stdin
@@ -73,24 +73,31 @@ config() { # <benutzer> <pfad>; Inhalt von stdin
 }
 seal iam_app /etc/flagme iam flagme-iam
 seal iam_owner /etc/flagme iam-migrate flagme-migrate
+seal api_app /etc/flagme api flagme-api
+seal api_owner /etc/flagme api-migrate flagme-migrate
 printf '{"socket":"/run/flagme/webauthn.sock","rp_id":"localhost","origin":"http://localhost:4200"}\n' |
   config flagme-webauthn /etc/flagme/webauthn.json
 printf '{"socket":"/run/flagme/iam.sock","webauthn_socket":"/run/flagme/webauthn.sock","public_url":"http://localhost:4200","access":%s}\n' \
   "$(access iam_app flagme /etc/flagme iam)" | config flagme-iam /etc/flagme/iam.json
 printf '{"access":%s}\n' "$(access iam_owner flagme /etc/flagme iam-migrate)" | config flagme-migrate /etc/flagme/iam-migrate.json
-printf '{"socket":"/run/flagme/api.sock","iam_socket":"/run/flagme/iam.sock","webauthn_socket":"/run/flagme/webauthn.sock"}\n' |
-  config flagme-api /etc/flagme/api.json
+printf '{"socket":"/run/flagme/api.sock","iam_socket":"/run/flagme/iam.sock","webauthn_socket":"/run/flagme/webauthn.sock","access":%s}\n' \
+  "$(access api_app flagme /etc/flagme api)" | config flagme-api /etc/flagme/api.json
+printf '{"access":%s}\n' "$(access api_owner flagme /etc/flagme api-migrate)" | config flagme-migrate /etc/flagme/api-migrate.json
 
 echo "== Zugang für die SQL-Tests, nur flagme_test"
 install -d -o "$tester" -m 0700 "$tests" "$tests/config"
 tests="$(realpath "$tests")/config"
-seal iam_app "$tests" iam "$tester"
-seal iam_owner "$tests" iam-owner "$tester"
-printf '{"app":%s,"owner":%s}\n' "$(access iam_app flagme_test "$tests" iam)" "$(access iam_owner flagme_test "$tests" iam-owner)" |
-  config "$tester" "$tests/iam-test.json"
+for service in iam api; do
+  seal "${service}_app" "$tests" "$service" "$tester"
+  seal "${service}_owner" "$tests" "$service-owner" "$tester"
+  printf '{"app":%s,"owner":%s}\n' "$(access "${service}_app" flagme_test "$tests" "$service")" \
+    "$(access "${service}_owner" flagme_test "$tests" "$service-owner")" | config "$tester" "$tests/$service-test.json"
+done
 
 echo "== Schema und Units"
-sudo -u flagme-migrate /opt/flagme/bin/flagme-iam-migrate /etc/flagme/iam-migrate.json
+for service in iam api; do
+  sudo -u flagme-migrate "/opt/flagme/bin/flagme-$service-migrate" "/etc/flagme/$service-migrate.json"
+done
 install -m 0644 "$root"/deploy/systemd/*.{socket,service} /etc/systemd/system/
 systemd-analyze verify /etc/systemd/system/{api,iam,webauthn}.{socket,service}
 systemctl daemon-reload

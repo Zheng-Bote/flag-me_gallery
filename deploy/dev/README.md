@@ -4,7 +4,7 @@ Voraussetzungen: Rust über `rustup`, Node.js, eine nach [`deploy/postgres`](../
 
 ```sh
 (cd web && npm ci --ignore-scripts)
-deploy/dev/flagme setup      # einmalig, fragt die Passwörter verdeckt ab
+deploy/dev/flagme setup      # einmalig und nach jeder neuen Datenbankrolle
 deploy/dev/flagme migrate    # nach jeder neuen Migration
 deploy/dev/flagme start
 deploy/dev/flagme bootstrap <name>   # einmalig, im zweiten Terminal
@@ -12,7 +12,9 @@ deploy/dev/flagme bootstrap <name>   # einmalig, im zweiten Terminal
 
 `bootstrap` legt den ersten Admin an und gibt einen Link aus, der 24 Stunden gilt. In Chrome öffnen und den Passkey bestätigen; danach geht es über <http://localhost:4200/> ohne Link. Ein erneuter Aufruf ersetzt den Link, solange noch kein Passkey eingerichtet ist. <http://localhost:4200/status> zeigt den Zustand aller Teile. Schlüssel, verschlüsselte Passwörter und Sockets liegen in `.dev/`, das Git ignoriert.
 
-SQL-Tests von iam: `deploy/dev/flagme test-db`, braucht die Datenbank `flagme_test` (siehe `deploy/postgres`). Der ganze Ablauf in Chrome mit virtuellem Passkey: `deploy/dev/flagme e2e`. Beide löschen den Inhalt von `flagme_test` und rühren `flagme` nicht an.
+`setup` fragt Passwörter verdeckt ab. Ein erneuter Aufruf schreibt alle Einstellungen neu, schon gespeicherte Passwörter dürfen bleiben.
+
+SQL-Tests von iam und api: `deploy/dev/flagme test-db`, braucht die Datenbank `flagme_test` (siehe `deploy/postgres`). Der ganze Ablauf in Chrome mit virtuellem Passkey, danach der Vergleich mit dem Audit-Log: `deploy/dev/flagme e2e`. Beide löschen den Inhalt von `flagme_test` und rühren `flagme` nicht an.
 
 Alle Services schreiben je Zeile ein JSON-Objekt. Eine Anfrage lässt sich über alle drei verfolgen: `requestId` ist die `X-Request-ID` der Antwort. Mehr zeigt `RUST_LOG`, zum Beispiel `RUST_LOG=off,flagme=debug,service_core=debug` auch jede Health-Abfrage.
 

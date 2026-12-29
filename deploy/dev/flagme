@@ -13,11 +13,11 @@ usage() {
   cat >&2 <<'TEXT'
 Aufruf: deploy/dev/flagme <befehl>
   setup     Schlüssel, Einstellungen und Passwörter lokal anlegen
-  migrate   Datenbankschema mit der Eigentümerrolle aktualisieren
+  migrate   Datenbankschemata mit den Eigentümerrollen aktualisieren
   bootstrap <name>  ersten Admin anlegen, gibt den Einrichtungslink aus
   start     alle Services und die Weboberfläche starten (Strg-C beendet alle)
   webauthn|iam|api|web  nur diesen Teil starten
-  test-db   SQL-Tests von iam gegen die Datenbank flagme_test; löscht deren Inhalt
+  test-db   SQL-Tests von iam und api gegen die Datenbank flagme_test; löscht deren Inhalt
   e2e       ganzer Ablauf in Chrome mit virtuellem Passkey, ebenfalls mit flagme_test
 TEXT
   exit 2
@@ -61,7 +61,7 @@ prepare() {
   case "$1" in
     webauthn) need webauthn.json; build services/webauthn flagme-webauthn ;;
     iam) need iam.json iam.key iam.secrets.json; build services/iam flagme-iam ;;
-    api) need api.json; build services/api flagme-api ;;
+    api) need api.json api.key api.secrets.json; build services/api flagme-api ;;
     web) [[ -d "$root/web/node_modules" ]] || fail "web/node_modules fehlt, zuerst: (cd web && npm ci --ignore-scripts)" ;;
   esac
 }
@@ -69,6 +69,16 @@ prepare() {
 access() { # <rolle> <dateiname> <ca-zeile> [<datenbank>]
   printf '{ "db": { "host": "%s", "port": %s, "database": "%s", "user": "%s"%s }, "secrets_file": "config/%s.secrets.json", "key_file": "config/%s.key" }' \
     "$host" "$port" "${4:-flagme}" "$1" "$3" "$2" "$2"
+}
+
+seal() { # <rolle> <dateiname> <service>; ein gespeichertes Passwort bleibt auf Wunsch
+  local answer
+  if [[ -f "$dev/config/$2.secrets.json" ]]; then
+    read -r -p "Passwort der Rolle $1 ist schon gespeichert. Ersetzen? [j/N]: " answer
+    [[ "$answer" == j ]] || return 0
+  fi
+  echo "Passwort der Rolle $1:"
+  "$tool" seal "$dev/config/$2.key" "$dev/config/$2.secrets.json" "$3" db_password
 }
 
 setup() {
@@ -90,18 +100,20 @@ setup() {
     cp "$ca" "$dev/config/db-ca.crt"
     ca_json=', "ca_file": "config/db-ca.crt"'
   fi
-  for name in iam iam-owner; do
+  for name in iam iam-owner api api-owner; do
     [[ -f "$dev/config/$name.key" ]] || "$tool" keygen "$dev/config/$name.key" k1
   done
   printf '{ "socket": "run/iam.sock", "webauthn_socket": "run/webauthn.sock", "public_url": "%s", "access": %s }\n' "$web_url" "$(access iam_app iam "$ca_json")" >"$dev/config/iam.json"
-  printf '{ "access": %s }\n' "$(access iam_owner iam-owner "$ca_json")" >"$dev/config/iam-migrate.json"
-  printf '{ "app": %s, "owner": %s }\n' "$(access iam_app iam "$ca_json" flagme_test)" "$(access iam_owner iam-owner "$ca_json" flagme_test)" >"$dev/config/iam-test.json"
+  for name in iam api; do
+    printf '{ "access": %s }\n' "$(access "${name}_owner" "$name-owner" "$ca_json")" >"$dev/config/$name-migrate.json"
+    printf '{ "app": %s, "owner": %s }\n' "$(access "${name}_app" "$name" "$ca_json" flagme_test)" "$(access "${name}_owner" "$name-owner" "$ca_json" flagme_test)" >"$dev/config/$name-test.json"
+  done
   printf '{ "socket": "run/webauthn.sock", "rp_id": "localhost", "origin": "%s" }\n' "$web_url" >"$dev/config/webauthn.json"
-  printf '{ "socket": "run/api.sock", "iam_socket": "run/iam.sock", "webauthn_socket": "run/webauthn.sock", "dev_http_port": %s }\n' "$http_port" >"$dev/config/api.json"
-  echo "Passwort der Rolle iam_app:"
-  "$tool" seal "$dev/config/iam.key" "$dev/config/iam.secrets.json" iam db_password
-  echo "Passwort der Rolle iam_owner:"
-  "$tool" seal "$dev/config/iam-owner.key" "$dev/config/iam-owner.secrets.json" iam db_password
+  printf '{ "socket": "run/api.sock", "iam_socket": "run/iam.sock", "webauthn_socket": "run/webauthn.sock", "dev_http_port": %s, "access": %s }\n' "$http_port" "$(access api_app api "$ca_json")" >"$dev/config/api.json"
+  for name in iam api; do
+    seal "${name}_app" "$name" "$name"
+    seal "${name}_owner" "$name-owner" "$name"
+  done
   echo "Fertig. Weiter mit: deploy/dev/flagme migrate"
 }
 
@@ -135,9 +147,23 @@ start() {
   done
 }
 
+migrate() {
+  local name
+  for name in iam api; do need "$name-migrate.json" "$name-owner.key" "$name-owner.secrets.json"; done
+  for name in iam api; do
+    build "services/$name" "flagme-$name-migrate"
+    (cd "$dev" && "$root/services/$name/target/debug/flagme-$name-migrate" "config/$name-migrate.json")
+  done
+}
+
+sql_test() { # <service> <testdatei> [<argumente für die Tests>]
+  (cd "$root/services/$1" && FLAGME_DEV_DIR="$dev" cargo test --quiet --locked --test "$2" -- --ignored "${@:3}")
+}
+
 test_db() { # [<argumente für die Tests>]
-  need iam-test.json iam.key iam.secrets.json iam-owner.key iam-owner.secrets.json
-  (cd "$root/services/iam" && FLAGME_DEV_DIR="$dev" cargo test --quiet --locked --test database -- --ignored "$@")
+  local name
+  for name in iam api; do need "$name-test.json" "$name.key" "$name.secrets.json" "$name-owner.key" "$name-owner.secrets.json"; done
+  for name in iam api; do sql_test "$name" database "$@"; done
 }
 
 e2e() {
@@ -152,7 +178,9 @@ e2e() {
   for name in webauthn iam api; do
     sed -e 's/"flagme"/"flagme_test"/' -e 's#"run/#"run/e2e-#g' -e "s#localhost:4200#localhost:$e2e_web#" -e "s#$http_port#$e2e_http#" "$dev/config/$name.json" >"$dev/config/$name-e2e.json"
   done
-  grep -q '"flagme_test"' "$dev/config/iam-e2e.json" || fail "iam-e2e.json zeigt nicht auf flagme_test"
+  for name in iam api; do
+    grep -q '"flagme_test"' "$dev/config/$name-e2e.json" || fail "$name-e2e.json zeigt nicht auf flagme_test"
+  done
   test_db --exact a_fresh_schema_is_empty
   sed -e "s#:$http_port#:$e2e_http#" "$root/web/proxy.conf.json" >"$dev/config/proxy-e2e.json"
   variant=-e2e
@@ -170,8 +198,12 @@ e2e() {
     logs="$logs:$dev/run/e2e-$name.log"
   done
   link="$(cd "$dev" && "$root/services/iam/target/debug/flagme-iam-bootstrap" config/iam-e2e.json e2e | tail -n 1)"
-  FLAGME_SETUP_LINK="$link" FLAGME_E2E_LOGS="$logs" node "$root/web/e2e/passkey.mjs" ||
+  rm -f "$dev/run/e2e-events.json"
+  FLAGME_SETUP_LINK="$link" FLAGME_E2E_LOGS="$logs" FLAGME_E2E_EVENTS="$dev/run/e2e-events.json" node "$root/web/e2e/passkey.mjs" ||
     fail "e2e fehlgeschlagen, Logs: .dev/run/e2e-*.log"
+  # Solange die Services noch laufen: Die api holt Ereignisse im Hintergrund ab.
+  FLAGME_E2E_EVENTS="$dev/run/e2e-events.json" sql_test api browser_run ||
+    fail "Audit-Log passt nicht zum Ablauf im Browser, Logs: .dev/run/e2e-*.log"
   stop_e2e # noch hier, danach sind die lokalen Variablen weg
 }
 
@@ -181,11 +213,7 @@ case "${1:-}" in
 esac
 case "$1" in
   setup) setup ;;
-  migrate)
-    need iam-migrate.json iam-owner.key iam-owner.secrets.json
-    build services/iam flagme-iam-migrate
-    cd "$dev" && exec "$root/services/iam/target/debug/flagme-iam-migrate" config/iam-migrate.json
-    ;;
+  migrate) migrate ;;
   bootstrap)
     need iam.json iam.key iam.secrets.json
     build services/iam flagme-iam-bootstrap

@@ -64,8 +64,9 @@ login_starts() { # api → iam → webauthn und Datenbank
 }
 
 restarts_on_request() {
-  # Nur der Service, der Socket bleibt offen; den Hinweis darauf braucht hier niemand.
-  systemctl stop iam.service 2>/dev/null
+  # Nur die Services, die Sockets bleiben offen; den Hinweis darauf braucht hier niemand.
+  # Auch die api, sonst weckt ihr Abholer für das Audit-Log iam schon vorher.
+  systemctl stop api.service iam.service 2>/dev/null
   inactive iam
   healthy
   systemctl is-active --quiet iam.service
@@ -132,7 +133,7 @@ listeners() { # <service>; offene TCP-Ports im Netz-Namespace des laufenden Serv
   nsenter -t "$pid" -n ss -Hltne
 }
 
-no_tcp() { # api und webauthn haben ein eigenes Netz, dort muss man nachsehen
+no_tcp() { # webauthn hat ein eigenes Netz, dort muss man nachsehen
   local service open
   [[ -n "$(ss -Hltn 'sport = :5432')" ]] || return 1 # ss sieht überhaupt etwas
   for service in "${services[@]}"; do
@@ -169,6 +170,7 @@ answers() { # <statuscode> <argumente wie grpc>
 start_login=flagme.iam.v1.AuthService/StartLogin
 start_authentication=flagme.webauthn.v1.WebauthnService/StartAuthentication
 health_check=grpc.health.v1.Health/Check
+list_events=flagme.iam.v1.AuditService/ListEvents
 
 other_passwd() { # <service> <sed-ausdruck>; der Service ordnet uids danach falsch zu
   install -d -m 0755 /run/flagme-ci "/run/systemd/system/$1.service.d"
@@ -235,6 +237,46 @@ logged_everywhere() { # <request-id>; jq scheitert auch an jeder Zeile, die kein
   done
 }
 
+bootstrap() { # der Link landet nicht im öffentlichen Log
+  sudo -u flagme-iam /opt/flagme/bin/flagme-iam-bootstrap /etc/flagme/iam.json ci-admin >/dev/null
+}
+recorded() { # <anzahl>; so viele Bootstraps stehen im Audit-Log, und in iam wartet nichts mehr
+  local got=""
+  for _ in $(seq 20); do
+    got="$(db_admin "SELECT (SELECT count(*) FROM audit.events WHERE kind = 'bootstrap') || ' ' || (SELECT count(*) FROM iam.audit_outbox)")"
+    [[ "$got" != "$1 0" ]] || return 0
+    sleep 0.5
+  done
+  bad "im Audit-Log und wartend: $got statt $1 0"
+}
+waiting() { # <anzahl>; so viele Ereignisse warten in iam
+  local got
+  got="$(db_admin 'SELECT count(*) FROM iam.audit_outbox')"
+  [[ "$got" == "$1" ]] || bad "$got Ereignisse warten statt $1"
+}
+bootstrap_entry() { # <beginn> <ende>, Zeit der Datenbank; der jüngste Eintrag ist der Bootstrap selbst
+  [[ "$(db_admin "SELECT request_id IS NULL AND account_id = (SELECT id FROM iam.accounts WHERE user_name = 'ci-admin')
+      AND occurred_at BETWEEN '$1' AND '$2' FROM audit.events WHERE kind = 'bootstrap' ORDER BY id DESC LIMIT 1")" == t ]] ||
+    bad "Eintrag passt nicht zum Bootstrap"
+}
+warned() { # die api meldet seit ihrem letzten Start nicht übernommene Audit-Ereignisse
+  local start
+  start="$(systemctl show -p InvocationID --value api.service)"
+  [[ -n "$start" ]] || bad "api läuft nicht" || return 1
+  journalctl --sync
+  journalctl --quiet --output=cat _SYSTEMD_UNIT=api.service "_SYSTEMD_INVOCATION_ID=$start" |
+    jq -en '[inputs | select(.level == "WARN" and (.message | startswith("Audit-Ereignisse nicht übernommen")))] | length > 0' >/dev/null ||
+    bad "keine Warnung im Log der api"
+}
+denied() { # <rolle> <sql>; nur fehlende Rechte zählen, kein anderer Fehler
+  local output
+  if output="$(sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate -d flagme -c "SET ROLE $1; $2" 2>&1)"; then
+    bad "$1 darf: $2"
+    return 1
+  fi
+  [[ "$output" == *42501* ]] || bad "anderer Fehler: $output"
+}
+
 echo "== Socket Activation"
 for service in "${services[@]}"; do expect "$service läuft vor der ersten Anfrage nicht" inactive "$service"; done
 expect "erste Anfrage startet alles, alle Teile gesund" healthy
@@ -269,13 +311,16 @@ chmod 0660 /run/flagme/iam.sock
 
 echo "== Kein macOS-Ersatz"
 expect "kein Service öffnet einen TCP-Port" no_tcp
-# Der Port entsteht im Netz der api selbst, nicht auf dem Rechner.
-nsenter -t "$(systemctl show -p MainPID --value api.service)" -n \
-  runuser -u flagme-api -- python3 -I -m http.server --directory / --bind 127.0.0.1 8099 >/dev/null 2>&1 &
-for _ in $(seq 50); do [[ "$(listeners api)" != *:8099* ]] || break; sleep 0.1; done
-sabotaged "offener TCP-Port eines Services" no_tcp
-pkill -u flagme-api -f 'http.server --directory / --bind 127.0.0.1 8099'
-wait || true
+# Der Port entsteht im Netz des Service: bei der api das des Rechners, bei webauthn ein eigenes.
+for service in api webauthn; do
+  nsenter -t "$(systemctl show -p MainPID --value "$service.service")" -n \
+    runuser -u "flagme-$service" -- python3 -I -m http.server --directory / --bind 127.0.0.1 8099 >/dev/null 2>&1 &
+  for _ in $(seq 50); do [[ "$(listeners "$service")" != *:8099* ]] || break; sleep 0.1; done
+  sabotaged "offener TCP-Port von $service" no_tcp
+  pkill -u "flagme-$service" -f 'http.server --directory / --bind 127.0.0.1 8099'
+  wait || true
+done
+expect "danach wieder kein TCP-Port" no_tcp
 jq '. + {dev_http_port: 8080}' /etc/flagme/api.json |
   cat >"$work/api-dev.json"
 chmod 0644 "$work/api-dev.json" # enthält kein Geheimnis
@@ -289,6 +334,8 @@ echo "== Aufrufgraph"
 chmod 0666 /run/flagme/iam.sock
 expect "api ruft iam auf" answers 0 flagme-api iam "$start_login"
 expect "fremder User wird abgewiesen" answers 7 flagme-migrate iam "$start_login"
+expect "api holt Audit-Ereignisse bei iam ab" answers 0 flagme-api iam "$list_events"
+expect "fremder User bekommt keine Audit-Ereignisse" answers 7 flagme-migrate iam "$list_events"
 expect "fremder User wird auch mit falschem Namen abgewiesen" answers 7 flagme-migrate iam "$start_login" -H 'x-flagme-caller: api'
 other_passwd iam "s/^(flagme-api:[^:]*:)[0-9]+/\\1$(id -u flagme-migrate)/"
 expect "mit vertauschter uid gilt der fremde User als api" answers 0 flagme-migrate iam "$start_login"
@@ -324,6 +371,61 @@ request_id="$(cat /proc/sys/kernel/random/uuid)"
 request POST /api/v1/login/start -H "X-Request-ID: $request_id" >/dev/null
 expect "api, iam und webauthn schreiben JSON mit derselben requestId" logged_everywhere "$request_id"
 sabotaged "requestId einer anderen Anfrage" logged_everywhere "$(cat /proc/sys/kernel/random/uuid)"
+
+echo "== Audit-Log"
+systemctl stop api.service 2>/dev/null
+begin="$(db_admin 'SELECT now()')"
+expect "Bootstrap gelingt ohne laufende api" bootstrap
+end="$(db_admin 'SELECT now()')"
+expect "api läuft dabei nicht" inactive api
+expect "das Ereignis wartet in iam" waiting 1
+sabotaged "Bootstrap ohne Abholer im Audit-Log" recorded 1
+expect "eine Anfrage startet die api" healthy
+expect "der Bootstrap steht im Audit-Log" recorded 1
+expect "mit Konto, ohne Request-ID, mit der Zeit des Bootstraps" bootstrap_entry "$begin" "$end"
+sabotaged "Eintrag zu einer anderen Zeit" bootstrap_entry "$end" "$(db_admin 'SELECT now()')"
+
+db_admin 'REVOKE INSERT ON audit.events FROM api_app'
+expect "zweiter Bootstrap mit neuem Link" bootstrap
+systemctl restart api.service
+expect "ohne Schreibrecht beginnen Anmeldungen weiter" login_starts
+sabotaged "Audit-Log nicht beschreibbar" recorded 2
+expect "das Ereignis bleibt in iam" waiting 1
+expect "die api warnt in ihrem Log" warned
+db_admin 'GRANT INSERT ON audit.events TO api_app'
+systemctl restart api.service
+expect "mit Schreibrecht kommt es nach" recorded 2
+sabotaged "keine Warnung, solange audit beschreibbar ist" warned
+
+# WHERE false: PostgreSQL prüft die Rechte trotzdem, die Gegenprobe ändert aber nichts.
+change="UPDATE audit.events SET kind = 'signed_in' WHERE false"
+delete='DELETE FROM audit.events WHERE false'
+# TRUNCATE kennt kein WHERE, deshalb zurückgerollt.
+truncate='BEGIN; TRUNCATE audit.events; ROLLBACK'
+read_audit='SELECT count(*) FROM audit.events'
+read_iam='SELECT count(*) FROM iam.accounts'
+expect "api_app kann Einträge nicht ändern" denied api_app "$change"
+expect "api_app kann Einträge nicht löschen" denied api_app "$delete"
+expect "api_app kann das Audit-Log nicht leeren" denied api_app "$truncate"
+db_admin 'GRANT UPDATE, DELETE, TRUNCATE ON audit.events TO api_app'
+sabotaged "api_app mit Recht zum Ändern" denied api_app "$change"
+sabotaged "api_app mit Recht zum Löschen" denied api_app "$delete"
+sabotaged "api_app mit Recht zum Leeren" denied api_app "$truncate"
+expect "die Gegenproben haben nichts gelöscht" recorded 2
+db_admin 'REVOKE UPDATE, DELETE, TRUNCATE ON audit.events FROM api_app'
+expect "danach kann api_app wieder nicht ändern" denied api_app "$change"
+expect "danach kann api_app wieder nicht löschen" denied api_app "$delete"
+expect "danach kann api_app wieder nicht leeren" denied api_app "$truncate"
+expect "iam_app erreicht audit nicht" denied iam_app "$read_audit"
+db_admin 'GRANT USAGE ON SCHEMA audit TO iam_app; GRANT SELECT ON audit.events TO iam_app'
+sabotaged "iam_app mit Zugang zu audit" denied iam_app "$read_audit"
+db_admin 'REVOKE SELECT ON audit.events FROM iam_app; REVOKE USAGE ON SCHEMA audit FROM iam_app'
+expect "danach erreicht iam_app audit wieder nicht" denied iam_app "$read_audit"
+expect "api_app erreicht iam nicht" denied api_app "$read_iam"
+db_admin 'GRANT USAGE ON SCHEMA iam TO api_app; GRANT SELECT ON iam.accounts TO api_app'
+sabotaged "api_app mit Zugang zu iam" denied api_app "$read_iam"
+db_admin 'REVOKE SELECT ON iam.accounts FROM api_app; REVOKE USAGE ON SCHEMA iam FROM api_app'
+expect "danach erreicht api_app iam wieder nicht" denied api_app "$read_iam"
 
 echo "== Datenbank"
 for db in flagme flagme_test; do expect "$db lehnt unverschlüsselte Verbindungen ab" unencrypted_refused "$db"; done
