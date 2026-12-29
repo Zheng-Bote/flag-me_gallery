@@ -91,6 +91,9 @@ jobs:
       - name: SQL tests of iam
         working-directory: flagme-iam
         run: FLAGME_DEV_DIR="$RUNNER_TEMP/flagme" cargo test --locked --test database -- --ignored
+      - name: SQL tests of api
+        working-directory: flagme-api
+        run: FLAGME_DEV_DIR="$RUNNER_TEMP/flagme" cargo test --locked --test database -- --ignored
       - name: Check the protection
         run: sudo --preserve-env=GITHUB_ACTIONS flag-me_gallery/deploy/ci/linux-check.sh
       - name: Logs of the services

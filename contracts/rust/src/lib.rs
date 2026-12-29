@@ -7,7 +7,7 @@ pub mod common {
     }
 }
 
-/// Einrichten, Anmelden und Sessions.
+/// Einrichten, Anmelden, Sessions und Audit-Ereignisse.
 pub mod iam {
     pub mod v1 {
         include!("gen/flagme.iam.v1.rs");
@@ -140,28 +140,40 @@ mod tests {
     /// Jede Methode der Protos hat genau einen Eintrag in ihrer `access.yaml` (AD-38).
     #[test]
     fn access_lists_cover_all_methods() {
-        for (proto, access) in [
+        for (protos, access) in [
             (
-                include_str!("../../proto/flagme/iam/v1/auth.proto"),
+                &[
+                    include_str!("../../proto/flagme/iam/v1/auth.proto"),
+                    include_str!("../../proto/flagme/iam/v1/audit.proto"),
+                ][..],
                 access::IAM,
             ),
             (
-                include_str!("../../proto/flagme/webauthn/v1/webauthn.proto"),
+                &[include_str!(
+                    "../../proto/flagme/webauthn/v1/webauthn.proto"
+                )],
                 access::WEBAUTHN,
             ),
         ] {
-            let word = |prefix: &str, end: char| -> Vec<String> {
-                proto
-                    .lines()
-                    .filter_map(|l| l.trim().strip_prefix(prefix)?.split(end).next())
-                    .map(|w| w.trim().to_owned())
-                    .collect()
-            };
-            let (package, service) = (word("package ", ';'), word("service ", '{'));
-            let mut expected: Vec<String> = word("rpc ", '(')
-                .iter()
-                .map(|m| format!("{}.{}/{m}", package[0], service[0]))
-                .collect();
+            let mut expected: Vec<String> = Vec::new();
+            for proto in protos {
+                let word = |prefix: &str, end: char| -> Vec<String> {
+                    proto
+                        .lines()
+                        .filter_map(|l| l.trim().strip_prefix(prefix)?.split(end).next())
+                        .map(|w| w.trim().to_owned())
+                        .collect()
+                };
+                // Je Datei genau ein Service, sonst ordnet der Test Methoden falsch zu.
+                let (package, service) = (word("package ", ';'), word("service ", '{'));
+                assert_eq!((package.len(), service.len()), (1, 1));
+                let methods = word("rpc ", '(');
+                expected.extend(
+                    methods
+                        .iter()
+                        .map(|m| format!("{}.{}/{m}", package[0], service[0])),
+                );
+            }
             expected.push("grpc.health.v1.Health/Check".into());
             let listed: Vec<&str> = access.rules().map(|(method, _)| method).collect();
             assert_eq!(listed, expected);

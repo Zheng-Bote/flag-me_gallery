@@ -34,9 +34,11 @@ macOS lehnt Serverzertifikate mit mehr als 825 Tagen Laufzeit oder ohne `serverA
 sudo -u postgres psql -X -v ON_ERROR_STOP=1 -f setup.sql
 ```
 
-Verwende für beide Rollen verschiedene, lange Passwörter.
+`iam` und `api` haben je zwei Rollen: `<service>_owner` nur für Migrationen, `<service>_app` für den laufenden Service. Verwende für jede ein eigenes, langes Passwort.
 
-Für die SQL-Tests von iam gibt es daneben die Datenbank `flagme_test`. Sie nutzt dieselben Rollen; ihr Inhalt wird bei jedem Testlauf gelöscht:
+`setup.sql` ist mehrfach ausführbar, zum Beispiel wenn ein neuer Service dazukommt. Es fragt nur nach Passwörtern, die noch fehlen; vorhandene bleiben. Ändern lässt sich eines in `psql` mit `\password <rolle>`.
+
+Für die SQL-Tests von iam und api gibt es daneben die Datenbank `flagme_test`. Sie nutzt dieselben Rollen; ihr Inhalt wird bei jedem Testlauf gelöscht:
 
 ```sh
 sudo -u postgres psql -X -v ON_ERROR_STOP=1 -v db=flagme_test -v keep_passwords=1 -f setup.sql
