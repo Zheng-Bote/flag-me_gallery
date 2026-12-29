@@ -30,3 +30,7 @@
 - source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-services-nehmen-nur-aufrufe-aus-dem-erlaubten-graphen-an-plan.md`
   summary: OTel-Export aller Services an den lokalen Collector einbauen (Teil von Story 4).
   evidence: Entscheidung des Nutzers vom 2026-12-28; es gibt noch keinen Collector. api und webauthn haben unter systemd kein Netz (`PrivateNetwork`), der Collector braucht dort einen Unix-Socket.
+
+- source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-audit-log-halt-anmeldungen-und-kontoereignisse-fest-plan.md`
+  summary: Aufbewahrungsfrist für das Audit-Log festlegen und Löschlauf mit eigenem Recht bauen.
+  evidence: Entscheidung des Nutzers vom 2026-12-29; Einträge bleiben vorerst unbegrenzt, `api_app` darf nicht löschen.
