@@ -3,7 +3,7 @@ title: 'Services nehmen nur Aufrufe aus dem erlaubten Graphen an'
 type: feature
 ticket: '4'
 created: '2026-12-28'
-status: built
+status: done
 baseline_revision: '589679fa16246d9ffe86dd1131b80a0297ff8b3e'
 route: full
 route_source: auto
