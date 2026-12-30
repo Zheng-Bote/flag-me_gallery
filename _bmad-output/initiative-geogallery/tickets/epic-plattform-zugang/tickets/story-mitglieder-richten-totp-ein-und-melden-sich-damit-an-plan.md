@@ -78,7 +78,7 @@ context:
 - [x] `services/webauthn/` -- nur `service-core` 0.7.0
 - [x] `web/` -- Vertragskopie, Typen; TOTP-Schritt mit QR-Code, Geheimnis als Text und „Überspringen“; Knopf auf der Startseite, solange TOTP fehlt; Anmeldung mit Name und Code; Hinweis, dass nach mehreren Fehlversuchen nur Warten hilft; bedienbar per Tastatur und Screenreader; Tests
 - [x] `deploy/dev/flagme`, `deploy/ci/` -- eigener Schlüssel für TOTP, privat wie die anderen, mit Gegenprobe
-- [ ] `web/e2e/` -- Mitglied richtet TOTP ein, meldet sich damit an, benutzter Code wird abgewiesen; Geheimnis und Codes in keinem Log
+- [x] `web/e2e/` -- Mitglied richtet TOTP ein, meldet sich damit an, benutzter Code wird abgewiesen; Geheimnis und Codes in keinem Log
 - [x] Architektur (Stack, AD-47), `deferred-work.md`, READMEs -- nachziehen
 
 **Acceptance Criteria:**
