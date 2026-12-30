@@ -66,3 +66,7 @@
 - source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-mitglieder-richten-totp-ein-und-melden-sich-damit-an-plan.md`
   summary: Antwortzeit abgewiesener Anmeldungen mit TOTP angleichen, zusammen mit dem Rate Limit (Story 10).
   evidence: Nur bei aktivem, ungebremstem TOTP schreibt ein Fehlversuch in die Datenbank; das Festschreiben dauert messbar länger als bei unbekannten Namen. Aus dem Code geschlossen, nicht gemessen. Schreiben auch für unbekannte Namen gäbe Fremden einen Weg, die Datenbank zu belasten; infrage kommt eine feste Mindestdauer.
+
+- source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-admin-setzt-verlorene-faktoren-zuruck-plan.md`
+  summary: Weg für den Fall, dass der einzige Admin alle Faktoren verliert.
+  evidence: Eigene Faktoren setzt niemand zurück, und der Bootstrap stellt keinen Link aus, solange iam den alten Passkey kennt. Heute hilft nur ein Eingriff in der Datenbank oder vorher ein zweiter Admin.

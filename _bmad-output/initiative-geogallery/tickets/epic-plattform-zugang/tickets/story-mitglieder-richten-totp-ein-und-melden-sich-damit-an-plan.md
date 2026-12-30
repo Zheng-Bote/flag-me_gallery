@@ -3,7 +3,7 @@ title: 'Mitglieder richten TOTP ein und melden sich damit an'
 type: feature
 ticket: '8'
 created: '2026-12-30'
-status: built
+status: done
 baseline_revision: '97ad193d95160ad5985e54d7e30920b4e900a129'
 route: full
 route_source: auto
