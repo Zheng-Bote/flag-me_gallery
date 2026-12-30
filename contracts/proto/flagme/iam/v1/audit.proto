@@ -39,6 +39,8 @@ enum AuditEventKind {
   // Auch beim Anlegen eines Kontos, je Gruppe einmal.
   AUDIT_EVENT_KIND_GROUP_MEMBER_ADDED = 11;
   AUDIT_EVENT_KIND_GROUP_MEMBER_REMOVED = 12;
+  // TOTP mit einem Code bestätigt; erst ab hier gilt es für die Anmeldung.
+  AUDIT_EVENT_KIND_TOTP_REGISTERED = 13;
 }
 
 // Nur IDs, Art, Zeit und Codes, nie Namen von Konten oder Gruppen (AD-44).

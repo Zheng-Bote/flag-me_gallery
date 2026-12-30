@@ -60,7 +60,7 @@ run_service() { # ersetzt diesen Prozess; relative Pfade der Einstellungen gelte
 prepare() {
   case "$1" in
     webauthn) need webauthn.json; build services/webauthn flagme-webauthn ;;
-    iam) need iam.json iam.key iam.secrets.json; build services/iam flagme-iam ;;
+    iam) need iam.json iam.key iam-totp.key iam.secrets.json; build services/iam flagme-iam ;;
     api) need api.json api.key api.secrets.json; build services/api flagme-api ;;
     web) [[ -d "$root/web/node_modules" ]] || fail "web/node_modules fehlt, zuerst: (cd web && npm ci --ignore-scripts)" ;;
   esac
@@ -106,10 +106,10 @@ setup() {
     [[ "$ca" -ef "$dev/config/db-ca.crt" ]] || cp "$ca" "$dev/config/db-ca.crt"
     ca_json=', "ca_file": "config/db-ca.crt"'
   fi
-  for name in iam iam-owner api api-owner; do
+  for name in iam iam-owner iam-totp api api-owner; do
     [[ -f "$dev/config/$name.key" ]] || "$tool" keygen "$dev/config/$name.key" k1
   done
-  printf '{ "socket": "run/iam.sock", "webauthn_socket": "run/webauthn.sock", "public_url": "%s", "access": %s }\n' "$web_url" "$(access iam_app iam "$ca_json")" >"$dev/config/iam.json"
+  printf '{ "socket": "run/iam.sock", "webauthn_socket": "run/webauthn.sock", "public_url": "%s", "totp_key_file": "config/iam-totp.key", "access": %s }\n' "$web_url" "$(access iam_app iam "$ca_json")" >"$dev/config/iam.json"
   for name in iam api; do
     printf '{ "access": %s }\n' "$(access "${name}_owner" "$name-owner" "$ca_json")" >"$dev/config/$name-migrate.json"
     printf '{ "app": %s, "owner": %s }\n' "$(access "${name}_app" "$name" "$ca_json" flagme_test)" "$(access "${name}_owner" "$name-owner" "$ca_json" flagme_test)" >"$dev/config/$name-test.json"
@@ -221,7 +221,7 @@ case "$1" in
   setup) setup ;;
   migrate) migrate ;;
   bootstrap)
-    need iam.json iam.key iam.secrets.json
+    need iam.json iam.key iam-totp.key iam.secrets.json
     build services/iam flagme-iam-bootstrap
     cd "$dev" && exec "$root/services/iam/target/debug/flagme-iam-bootstrap" config/iam.json "$2"
     ;;

@@ -11,7 +11,10 @@ import "flagme/common/v1/principal.proto";
 //   NOT_FOUND          Einrichtungslink unbekannt, abgelaufen, ersetzt oder benutzt
 //                      (SETUP_LINK_INVALID)
 //   INVALID_ARGUMENT   Vorgang unbekannt oder abgelaufen, oder Prüfung gescheitert
-//                      (SETUP_REJECTED, LOGIN_REJECTED)
+//                      (SETUP_REJECTED, LOGIN_REJECTED), oder Code beim Bestätigen
+//                      von TOTP falsch (TOTP_CODE_INVALID)
+//   FAILED_PRECONDITION Anmeldung älter als 10 Minuten (LOGIN_TOO_OLD), oder TOTP ist
+//                      schon aktiv oder kein Versuch offen (CHANGE_NOT_ALLOWED)
 //   UNAUTHENTICATED    keine gültige Session (SESSION_INVALID)
 //   DEADLINE_EXCEEDED  Zeit des Aufrufs abgelaufen
 //   UNAVAILABLE        Datenbank oder webauthn nicht erreichbar
@@ -25,6 +28,12 @@ service AuthService {
   rpc ResolveSession(ResolveSessionRequest) returns (ResolveSessionResponse);
   // Beendet die Session; eine unbekannte ist kein Fehler.
   rpc Logout(LogoutRequest) returns (LogoutResponse);
+  // Neues TOTP-Geheimnis; ersetzt einen offenen Versuch, nie ein aktives TOTP.
+  rpc StartTotpSetup(StartTotpSetupRequest) returns (StartTotpSetupResponse);
+  // Aktiviert den offenen Versuch, der höchstens 15 Minuten alt ist.
+  rpc FinishTotpSetup(FinishTotpSetupRequest) returns (FinishTotpSetupResponse);
+  // Jede Abweisung ist LOGIN_REJECTED, auch eine wegen zu vieler Fehlversuche.
+  rpc LoginWithTotp(LoginWithTotpRequest) returns (LoginWithTotpResponse);
 }
 
 message StartSetupRequest {
@@ -45,6 +54,8 @@ message FinishSetupResponse {
   string session_token = 1;
   // Das angemeldete Konto, damit die api nicht erneut fragen muss.
   flagme.common.v1.Principal principal = 2;
+  // Das Konto hat ein bestätigtes TOTP.
+  bool has_totp = 3;
 }
 
 message StartLoginRequest {}
@@ -63,6 +74,8 @@ message FinishLoginResponse {
   string session_token = 1;
   // Das angemeldete Konto, damit die api nicht erneut fragen muss.
   flagme.common.v1.Principal principal = 2;
+  // Das Konto hat ein bestätigtes TOTP.
+  bool has_totp = 3;
 }
 
 message ResolveSessionRequest {
@@ -71,6 +84,8 @@ message ResolveSessionRequest {
 
 message ResolveSessionResponse {
   flagme.common.v1.Principal principal = 1;
+  // Das Konto hat ein bestätigtes TOTP.
+  bool has_totp = 2;
 }
 
 message LogoutRequest {
@@ -78,3 +93,37 @@ message LogoutRequest {
 }
 
 message LogoutResponse {}
+
+// Mit Session-Token statt Principal: iam prüft daran auch das Alter der Anmeldung.
+message StartTotpSetupRequest {
+  string session_token = 1;
+}
+
+// Geheim. Das Geheimnis erscheint nur hier, einmal als Text und einmal im QR-Code.
+message StartTotpSetupResponse {
+  // Base32 ohne Auffüllung (RFC 4648 §6), zum Abtippen.
+  string secret = 1;
+  // QR-Code mit der `otpauth`-Adresse: je Zeile ein Text aus `0` (hell) und `1` (dunkel),
+  // quadratisch, ohne den hellen Rand von vier Modulen.
+  repeated string qr_rows = 2;
+}
+
+message FinishTotpSetupRequest {
+  string session_token = 1;
+  string code = 2;
+}
+
+message FinishTotpSetupResponse {}
+
+message LoginWithTotpRequest {
+  string user_name = 1;
+  string code = 2;
+}
+
+message LoginWithTotpResponse {
+  string session_token = 1;
+  // Das angemeldete Konto, damit die api nicht erneut fragen muss.
+  flagme.common.v1.Principal principal = 2;
+  // Das Konto hat ein bestätigtes TOTP.
+  bool has_totp = 3;
+}

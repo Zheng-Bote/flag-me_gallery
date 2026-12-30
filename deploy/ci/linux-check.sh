@@ -396,6 +396,10 @@ expect "Einstellungen und Schlüssel sind privat" files_private
 chmod 0444 /etc/flagme/iam.key
 sabotaged "Schlüssel von iam für alle lesbar" files_private
 chmod 0400 /etc/flagme/iam.key
+chmod 0444 /etc/flagme/iam-totp.key
+sabotaged "Schlüssel für TOTP-Geheimnisse für alle lesbar" files_private
+chmod 0400 /etc/flagme/iam-totp.key
+expect "danach wieder privat" files_private
 expect "Sockets erreichen nur erlaubte Aufrufer" graph
 chmod 0666 /run/flagme/iam.sock
 sabotaged "Socket von iam für alle offen" graph
