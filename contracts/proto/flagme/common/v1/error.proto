@@ -16,4 +16,6 @@ enum ErrorReason {
   ERROR_REASON_LOGIN_REJECTED = 3;
   // Keine gültige Session.
   ERROR_REASON_SESSION_INVALID = 4;
+  // Dem Konto fehlt die verlangte Berechtigung (AD-10).
+  ERROR_REASON_PERMISSION_MISSING = 5;
 }

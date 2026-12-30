@@ -16,6 +16,8 @@ pub enum ErrorReason {
     LoginRejected = 3,
     /// Keine gültige Session.
     SessionInvalid = 4,
+    /// Dem Konto fehlt die verlangte Berechtigung (AD-10).
+    PermissionMissing = 5,
 }
 impl ErrorReason {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -29,6 +31,7 @@ impl ErrorReason {
             Self::SetupRejected => "ERROR_REASON_SETUP_REJECTED",
             Self::LoginRejected => "ERROR_REASON_LOGIN_REJECTED",
             Self::SessionInvalid => "ERROR_REASON_SESSION_INVALID",
+            Self::PermissionMissing => "ERROR_REASON_PERMISSION_MISSING",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -39,6 +42,7 @@ impl ErrorReason {
             "ERROR_REASON_SETUP_REJECTED" => Some(Self::SetupRejected),
             "ERROR_REASON_LOGIN_REJECTED" => Some(Self::LoginRejected),
             "ERROR_REASON_SESSION_INVALID" => Some(Self::SessionInvalid),
+            "ERROR_REASON_PERMISSION_MISSING" => Some(Self::PermissionMissing),
             _ => None,
         }
     }
@@ -70,7 +74,7 @@ pub struct UserPrincipal {
     pub user_id: ::prost::alloc::string::String,
     #[prost(string, repeated, tag = "2")]
     pub group_ids: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
-    /// Namen aus contracts/permissions (AD-10).
+    /// Namen aus contracts/permissions (AD-10). Ein unbekannter Name erlaubt nichts.
     #[prost(string, repeated, tag = "3")]
     pub permissions: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
 }

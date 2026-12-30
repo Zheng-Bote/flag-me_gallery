@@ -7,7 +7,7 @@ paradigm: 'Microservices auf einem Host: Edge → BFF → fachliche Services mit
 scope: 'FlagMe - The Geo Gallery V1, ganze Initiative (8 Epics)'
 status: final
 created: '2026-11-20'
-updated: '2026-12-29'
+updated: '2026-12-30'
 binds: [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23, R24, R25, R26, R27, R28, R29, R30, R31, R32]
 sources:
   - _bmad-output/initiative-geogallery/initiative-geogallery.md
@@ -129,7 +129,9 @@ Keine eigenen Services für public, admin/monitoring oder audit: öffentliche Ga
 
 - **Binds:** R3, R5, R26, R29
 - **Prevents:** api und Service prüfen dieselbe Berechtigung unterschiedlich.
-- **Rule:** Der Service, der die Daten besitzt, prüft RBAC-Berechtigung und Besitzregeln (R29) anhand des Principal. api prüft nur Authentisierung, CSRF und Rate Limit. Berechtigungsnamen stehen als geschlossene Liste in `contracts/permissions/`, Besitzer iam.
+- **Rule:** Der Service, der die Daten besitzt, prüft RBAC-Berechtigung und Besitzregeln (R29) anhand des Principal. api prüft nur Authentisierung, CSRF und Rate Limit. Berechtigungsnamen stehen als geschlossene Liste in `contracts/permissions/`, Besitzer iam, ebenso die Zuordnung der drei Standardrollen (Viewer, Editor, Admin).
+  - Services verlangen eine Berechtigung, nie eine Rolle; Unbekanntes erlaubt nichts. Ein Konto hat genau eine Rolle; iam löst sie bei jeder Anfrage auf und liefert im Principal nur Berechtigungen. Rollen ändern nie, welche Bilder ein Konto sieht.
+  - Eine fehlende Berechtigung ist `PERMISSION_DENIED` mit Grund, nach außen 403 `FORBIDDEN`, und ein Audit-Ereignis (AD-47). `PERMISSION_DENIED` ohne Grund ist ein verbotener Aufrufer (AD-38) und nach außen ein Ausfall.
 
 ### AD-11 — gRPC-Fehler und Deadlines [ADOPTED]
 
@@ -414,7 +416,7 @@ Keine eigenen Services für public, admin/monitoring oder audit: öffentliche Ga
 
 - **Binds:** R1, R2, Sicherheits-Constraints
 - **Prevents:** Jedes Epic setzt Header, Cookies und Limits anders.
-- **Rule:** Nur TLS 1.3 an der Edge. Sessions sind serverseitig (iam) mit Cookie `Secure; HttpOnly; SameSite=Strict`; kein JWT. Eine Session endet nach 7 Tagen ohne Nutzung, spätestens nach 30 Tagen. CSRF-Token für alle zustandsändernden Requests. CSP ohne `unsafe-inline`/`unsafe-eval`, Quellen nur eigene Origin und die Kartenkachel-Quelle. Rate Limit pro Session und IP in der api. Audit-Mindestereignisse: An-/Abmeldung, Kontoänderungen, Rollen-/Gruppenänderungen, Veröffentlichen/Zurücknehmen, Sichtbarkeitsänderungen fremder Inhalte, endgültiges Löschen, Reindex, Änderungen der Geocoder-Konfiguration. Eine Deaktivierung (R1) wirkt spätestens nach 60 s.
+- **Rule:** Nur TLS 1.3 an der Edge. Sessions sind serverseitig (iam) mit Cookie `Secure; HttpOnly; SameSite=Strict`; kein JWT. Eine Session endet nach 7 Tagen ohne Nutzung, spätestens nach 30 Tagen. CSRF-Token für alle zustandsändernden Requests. CSP ohne `unsafe-inline`/`unsafe-eval`, Quellen nur eigene Origin und die Kartenkachel-Quelle. Rate Limit pro Session und IP in der api. Audit-Mindestereignisse: An-/Abmeldung, Kontoänderungen, Rollen-/Gruppenänderungen, abgewiesene Aktionen mit der fehlenden Berechtigung, Veröffentlichen/Zurücknehmen, Sichtbarkeitsänderungen fremder Inhalte, endgültiges Löschen, Reindex, Änderungen der Geocoder-Konfiguration. Eine Deaktivierung (R1) wirkt spätestens nach 60 s.
 
 ### AD-48 — Umgebungen, CI und Release-Manifest
 
@@ -587,7 +589,7 @@ flag-me_gallery/            # Haupt-Repo
     fbs/                    # api ↔ Frontend
     openapi/                # REST-Vertrag + Code-Registry
     jobs/                   # Job-Form (AD-16)
-    permissions/            # Berechtigungsnamen (AD-10)
+    permissions/            # Berechtigungsnamen, Standardrollen (AD-10)
     config/                 # Format der verschlüsselten Dateien (AD-26)
     rust/                   # Crate flagme-contracts (AD-34)
   releases/                 # Release-Manifeste (AD-48)

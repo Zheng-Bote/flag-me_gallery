@@ -7,7 +7,7 @@ pub mod common {
     }
 }
 
-/// Einrichten, Anmelden, Sessions und Audit-Ereignisse.
+/// Einrichten, Anmelden, Sessions, Konten und Audit-Ereignisse.
 pub mod iam {
     pub mod v1 {
         include!("gen/flagme.iam.v1.rs");
@@ -23,6 +23,9 @@ pub mod webauthn {
 
 /// Erlaubte Aufrufer je Methode (AD-38).
 pub mod access;
+
+mod permissions;
+pub use permissions::{Permission, Role};
 
 /// Namen der Einträge in gRPC Health (`grpc.health.v1`).
 pub mod health {
@@ -42,6 +45,7 @@ pub enum ApiCode {
     InternalError,
     InvalidRequest,
     Unauthenticated,
+    Forbidden,
     SetupLinkInvalid,
     SetupFailed,
     LoginFailed,
@@ -49,7 +53,7 @@ pub enum ApiCode {
 }
 
 impl ApiCode {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Ok,
         Self::ServiceDegraded,
         Self::NotFound,
@@ -57,6 +61,7 @@ impl ApiCode {
         Self::InternalError,
         Self::InvalidRequest,
         Self::Unauthenticated,
+        Self::Forbidden,
         Self::SetupLinkInvalid,
         Self::SetupFailed,
         Self::LoginFailed,
@@ -73,6 +78,7 @@ impl ApiCode {
             Self::InternalError => "INTERNAL_ERROR",
             Self::InvalidRequest => "INVALID_REQUEST",
             Self::Unauthenticated => "UNAUTHENTICATED",
+            Self::Forbidden => "FORBIDDEN",
             Self::SetupLinkInvalid => "SETUP_LINK_INVALID",
             Self::SetupFailed => "SETUP_FAILED",
             Self::LoginFailed => "LOGIN_FAILED",
@@ -92,6 +98,7 @@ impl common::v1::ErrorReason {
             Self::SetupRejected => Some(ApiCode::SetupFailed),
             Self::LoginRejected => Some(ApiCode::LoginFailed),
             Self::SessionInvalid => Some(ApiCode::Unauthenticated),
+            Self::PermissionMissing => Some(ApiCode::Forbidden),
         }
     }
 }
@@ -125,7 +132,7 @@ mod tests {
             .map(|(name, _)| name)
             .filter(|name| name.starts_with("ERROR_REASON_"))
             .collect();
-        assert_eq!(names.len(), 5);
+        assert_eq!(names.len(), 6);
         for name in names {
             let reason = ErrorReason::from_str_name(name).unwrap();
             assert_eq!(reason.as_str_name(), name);
@@ -145,6 +152,7 @@ mod tests {
                 &[
                     include_str!("../../proto/flagme/iam/v1/auth.proto"),
                     include_str!("../../proto/flagme/iam/v1/audit.proto"),
+                    include_str!("../../proto/flagme/iam/v1/account.proto"),
                 ][..],
                 access::IAM,
             ),
