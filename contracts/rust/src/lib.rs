@@ -24,7 +24,9 @@ pub mod webauthn {
 /// Erlaubte Aufrufer je Methode (AD-38).
 pub mod access;
 
+mod account;
 mod permissions;
+pub use account::AccountStatus;
 pub use permissions::{Permission, Role};
 
 /// Namen der Einträge in gRPC Health (`grpc.health.v1`).
@@ -50,10 +52,13 @@ pub enum ApiCode {
     SetupFailed,
     LoginFailed,
     ServiceUnavailable,
+    UserNameTaken,
+    GroupNameTaken,
+    ChangeNotAllowed,
 }
 
 impl ApiCode {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 15] = [
         Self::Ok,
         Self::ServiceDegraded,
         Self::NotFound,
@@ -66,6 +71,9 @@ impl ApiCode {
         Self::SetupFailed,
         Self::LoginFailed,
         Self::ServiceUnavailable,
+        Self::UserNameTaken,
+        Self::GroupNameTaken,
+        Self::ChangeNotAllowed,
     ];
 
     #[must_use]
@@ -83,6 +91,9 @@ impl ApiCode {
             Self::SetupFailed => "SETUP_FAILED",
             Self::LoginFailed => "LOGIN_FAILED",
             Self::ServiceUnavailable => "SERVICE_UNAVAILABLE",
+            Self::UserNameTaken => "USER_NAME_TAKEN",
+            Self::GroupNameTaken => "GROUP_NAME_TAKEN",
+            Self::ChangeNotAllowed => "CHANGE_NOT_ALLOWED",
         }
     }
 }
@@ -99,6 +110,11 @@ impl common::v1::ErrorReason {
             Self::LoginRejected => Some(ApiCode::LoginFailed),
             Self::SessionInvalid => Some(ApiCode::Unauthenticated),
             Self::PermissionMissing => Some(ApiCode::Forbidden),
+            Self::InputInvalid => Some(ApiCode::InvalidRequest),
+            Self::AccountNotFound => Some(ApiCode::NotFound),
+            Self::UserNameTaken => Some(ApiCode::UserNameTaken),
+            Self::GroupNameTaken => Some(ApiCode::GroupNameTaken),
+            Self::ChangeNotAllowed => Some(ApiCode::ChangeNotAllowed),
         }
     }
 }
@@ -132,7 +148,7 @@ mod tests {
             .map(|(name, _)| name)
             .filter(|name| name.starts_with("ERROR_REASON_"))
             .collect();
-        assert_eq!(names.len(), 6);
+        assert_eq!(names.len(), 11);
         for name in names {
             let reason = ErrorReason::from_str_name(name).unwrap();
             assert_eq!(reason.as_str_name(), name);

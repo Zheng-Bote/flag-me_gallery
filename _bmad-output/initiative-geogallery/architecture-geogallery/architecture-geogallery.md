@@ -132,6 +132,7 @@ Keine eigenen Services für public, admin/monitoring oder audit: öffentliche Ga
 - **Rule:** Der Service, der die Daten besitzt, prüft RBAC-Berechtigung und Besitzregeln (R29) anhand des Principal. api prüft nur Authentisierung, CSRF und Rate Limit. Berechtigungsnamen stehen als geschlossene Liste in `contracts/permissions/`, Besitzer iam, ebenso die Zuordnung der drei Standardrollen (Viewer, Editor, Admin).
   - Services verlangen eine Berechtigung, nie eine Rolle; Unbekanntes erlaubt nichts. Ein Konto hat genau eine Rolle; iam löst sie bei jeder Anfrage auf und liefert im Principal nur Berechtigungen. Rollen ändern nie, welche Bilder ein Konto sieht.
   - Eine fehlende Berechtigung ist `PERMISSION_DENIED` mit Grund, nach außen 403 `FORBIDDEN`, und ein Audit-Ereignis (AD-47). `PERMISSION_DENIED` ohne Grund ist ein verbotener Aufrufer (AD-38) und nach außen ein Ausfall.
+  - Änderungen an Konten und Gruppen verlangen `user.manage`, Ansehen `user.read`. iam prüft Rolle und Status des Handelnden in der Transaktion der Änderung erneut, unter der Sperre beider Konten. Niemand ändert die eigene Rolle oder den eigenen Status, und der erste Admin behält die Rolle Admin; so bleibt immer ein Admin handlungsfähig.
 
 ### AD-11 — gRPC-Fehler und Deadlines [ADOPTED]
 
@@ -334,7 +335,7 @@ Keine eigenen Services für public, admin/monitoring oder audit: öffentliche Ga
 
 - **Binds:** Sicherheit (Audit Logging)
 - **Prevents:** Zwei Audit-Mechanismen.
-- **Rule:** Audit ist ein Modul der api (ohne FK auf `users`) in das Schema `audit`, Besitzer api; Inhalt nach AD-44. Ereignisse aus iam laufen ausschließlich über eine Outbox in iam, in derselben Transaktion wie die Änderung; die api holt sie per gRPC ab, schreibt sie und quittiert (AD-15).
+- **Rule:** Audit ist ein Modul der api (ohne FK auf `users`) in das Schema `audit`, Besitzer api; Inhalt nach AD-44. Ereignisse aus iam laufen ausschließlich über eine Outbox in iam, in derselben Transaktion wie die Änderung; die api holt sie per gRPC ab, schreibt sie und quittiert (AD-15). Ein Eintrag zu Konto oder Gruppe nennt handelndes und betroffenes Konto, die Gruppe und bei Rolle und Status den neuen Wert als Code.
 
 ### AD-36 — Toolchain und Bibliotheken [ADOPTED]
 
@@ -416,7 +417,7 @@ Keine eigenen Services für public, admin/monitoring oder audit: öffentliche Ga
 
 - **Binds:** R1, R2, Sicherheits-Constraints
 - **Prevents:** Jedes Epic setzt Header, Cookies und Limits anders.
-- **Rule:** Nur TLS 1.3 an der Edge. Sessions sind serverseitig (iam) mit Cookie `Secure; HttpOnly; SameSite=Strict`; kein JWT. Eine Session endet nach 7 Tagen ohne Nutzung, spätestens nach 30 Tagen. CSRF-Token für alle zustandsändernden Requests. CSP ohne `unsafe-inline`/`unsafe-eval`, Quellen nur eigene Origin und die Kartenkachel-Quelle. Rate Limit pro Session und IP in der api. Audit-Mindestereignisse: An-/Abmeldung, Kontoänderungen, Rollen-/Gruppenänderungen, abgewiesene Aktionen mit der fehlenden Berechtigung, Veröffentlichen/Zurücknehmen, Sichtbarkeitsänderungen fremder Inhalte, endgültiges Löschen, Reindex, Änderungen der Geocoder-Konfiguration. Eine Deaktivierung (R1) wirkt spätestens nach 60 s.
+- **Rule:** Nur TLS 1.3 an der Edge. Sessions sind serverseitig (iam) mit Cookie `Secure; HttpOnly; SameSite=Strict`; kein JWT. Eine Session endet nach 7 Tagen ohne Nutzung, spätestens nach 30 Tagen. CSRF-Token für alle zustandsändernden Requests. CSP ohne `unsafe-inline`/`unsafe-eval`, Quellen nur eigene Origin und die Kartenkachel-Quelle. Rate Limit pro Session und IP in der api. Audit-Mindestereignisse: An-/Abmeldung, Kontoänderungen, Rollen-/Gruppenänderungen, abgewiesene Aktionen mit der fehlenden Berechtigung, Veröffentlichen/Zurücknehmen, Sichtbarkeitsänderungen fremder Inhalte, endgültiges Löschen, Reindex, Änderungen der Geocoder-Konfiguration. Eine Deaktivierung (R1) wirkt spätestens nach 60 s. Deaktivieren und Sperren löschen alle Sessions und offenen Einrichtungslinks des Kontos; Anmeldung und Sperre laufen über dieselbe Sperre des Kontos, damit keine Session danach entsteht oder beim Aktivieren wieder auflebt. Ein Einrichtungslink gilt 24 Stunden und einmal, erscheint nur in der Antwort, die ihn erzeugt, und ist nur als Hash gespeichert.
 
 ### AD-48 — Umgebungen, CI und Release-Manifest
 

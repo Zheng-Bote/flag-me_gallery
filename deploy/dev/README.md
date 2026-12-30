@@ -14,7 +14,7 @@ deploy/dev/flagme bootstrap <name>   # einmalig, im zweiten Terminal
 
 `setup` fragt Passwörter verdeckt ab. Ein erneuter Aufruf schreibt alle Einstellungen neu, schon gespeicherte Passwörter und das CA-Zertifikat dürfen bleiben.
 
-SQL-Tests von iam und api: `deploy/dev/flagme test-db`, braucht die Datenbank `flagme_test` (siehe `deploy/postgres`). Der ganze Ablauf in Chrome mit virtuellem Passkey, danach der Vergleich mit dem Audit-Log: `deploy/dev/flagme e2e`. Beide löschen den Inhalt von `flagme_test` und rühren `flagme` nicht an.
+SQL-Tests von iam und api: `deploy/dev/flagme test-db`, braucht die Datenbank `flagme_test` (siehe `deploy/postgres`). Der ganze Ablauf in Chrome mit zwei virtuellen Passkeys, vom ersten Admin bis zur Sperre eines von ihm angelegten Mitglieds, danach der Vergleich mit dem Audit-Log: `deploy/dev/flagme e2e`. Beide löschen den Inhalt von `flagme_test` und rühren `flagme` nicht an.
 
 Alle Services schreiben je Zeile ein JSON-Objekt. Eine Anfrage lässt sich über alle drei verfolgen: `requestId` ist die `X-Request-ID` der Antwort. Mehr zeigt `RUST_LOG`, zum Beispiel `RUST_LOG=off,flagme=debug,service_core=debug` auch jede Health-Abfrage.
 

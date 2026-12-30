@@ -46,3 +46,11 @@
 - source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-rollen-bestimmen-was-ein-konto-tun-darf-plan.md`
   summary: Rate Limit (Story 10) auch für abgewiesene Aktionen, damit ein angemeldetes Konto das Audit-Log nicht beliebig füllen kann.
   evidence: Jede Ablehnung ist ein eigener Eintrag, und Einträge bleiben vorerst unbegrenzt.
+
+- source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-admin-verwaltet-konten-rollen-und-gruppen-in-der-oberflache-plan.md`
+  summary: Gruppen umbenennen und löschen sowie Benutzer- und Anzeigenamen ändern.
+  evidence: Story 7 schließt beides aus. Ein Tippfehler in einem Namen lässt sich bis dahin nur in der Datenbank beheben.
+
+- source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-admin-verwaltet-konten-rollen-und-gruppen-in-der-oberflache-plan.md`
+  summary: Abruf der Audit-Ereignisse mit Cursor (`after_id` in `ListEventsRequest`), damit unbekannte Ereignisse bekannte nicht aufhalten.
+  evidence: `ListEvents` liefert immer die 100 ältesten, und die api quittiert Unbekanntes nicht. Stehen 100 unbekannte vorn, wartet alles dahinter, bis die api aktualisiert ist. Bis dahin die api immer vor iam aktualisieren.

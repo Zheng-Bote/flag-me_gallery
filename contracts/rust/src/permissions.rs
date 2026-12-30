@@ -156,9 +156,7 @@ mod tests {
     fn openapi_knows_the_same_roles() {
         let roles = Role::ALL.map(Role::as_str).join(", ");
         let yaml = include_str!("../../openapi/api.yaml");
-        assert!(yaml.contains(&format!(
-            "role:\n          type: string\n          enum: [{roles}]"
-        )));
+        assert!(yaml.contains(&format!("Role:\n      type: string\n      enum: [{roles}]")));
     }
 
     #[test]

@@ -4,19 +4,38 @@ package flagme.iam.v1;
 
 import "flagme/common/v1/principal.proto";
 
-// Konten verwalten. Jede Methode verlangt eine Berechtigung aus contracts/permissions
+// Konten und Gruppen verwalten. Jede Methode verlangt eine Berechtigung aus contracts/permissions
 // (AD-10); iam prüft sie anhand des Principal und hält eine Ablehnung im Audit-Log fest.
 //
 // Fehler, fachliche mit Grund aus `flagme.common.v1.ErrorReason`:
 //   PERMISSION_DENIED  dem Konto fehlt die Berechtigung (PERMISSION_MISSING); ohne Grund
 //                      darf der aufrufende Service die Methode nicht nutzen (AD-38)
-//   INVALID_ARGUMENT   Principal fehlt oder `limit` außerhalb der Grenzen
+//   UNAUTHENTICATED    das handelnde Konto ist inzwischen nicht mehr aktiv (SESSION_INVALID)
+//   INVALID_ARGUMENT   Principal fehlt oder `limit` außerhalb der Grenzen; mit Grund
+//                      INPUT_INVALID: Name, Rolle, Status oder Gruppe ungültig
+//   NOT_FOUND          betroffenes Konto unbekannt (ACCOUNT_NOT_FOUND)
+//   ALREADY_EXISTS     Name vergeben (USER_NAME_TAKEN, GROUP_NAME_TAKEN)
+//   FAILED_PRECONDITION  Änderung verboten (CHANGE_NOT_ALLOWED)
 //   DEADLINE_EXCEEDED  Zeit des Aufrufs abgelaufen
 //   UNAVAILABLE        Datenbank nicht erreichbar
 //   INTERNAL           Defekt, etwa fehlende Rechte oder altes Schema; Wiederholen hilft nicht
 service AccountService {
   // Alle Konten, sortiert nach Benutzername. Verlangt `user.read`.
   rpc ListAccounts(ListAccountsRequest) returns (ListAccountsResponse);
+  // Legt ein aktives Konto samt Einrichtungslink an. Verlangt `user.manage`.
+  rpc CreateAccount(CreateAccountRequest) returns (CreateAccountResponse);
+  // Ändert Rolle, Status und Gruppen, ganz oder gar nicht. Verlangt `user.manage`.
+  // Niemand ändert eigene Rolle oder eigenen Status, der erste Admin bleibt Admin
+  // (CHANGE_NOT_ALLOWED). Ein nicht aktives Konto verliert alle Sessions und seinen
+  // offenen Einrichtungslink. Ein unveränderter Wert ist kein Fehler.
+  rpc UpdateAccount(UpdateAccountRequest) returns (UpdateAccountResponse);
+  // Neuer Einrichtungslink; der alte gilt nicht mehr. Nur für ein aktives Konto ohne
+  // Passkey, sonst CHANGE_NOT_ALLOWED. Verlangt `user.manage`.
+  rpc CreateSetupLink(CreateSetupLinkRequest) returns (CreateSetupLinkResponse);
+  // Alle Gruppen, sortiert nach Name. Verlangt `user.read`.
+  rpc ListGroups(ListGroupsRequest) returns (ListGroupsResponse);
+  // Verlangt `user.manage`.
+  rpc CreateGroup(CreateGroupRequest) returns (CreateGroupResponse);
 }
 
 message ListAccountsRequest {
@@ -41,4 +60,87 @@ message Account {
   string status = 4;
   // Name aus contracts/permissions/roles.yaml.
   string role = 5;
+  // Gruppen, denen das Konto angehört.
+  repeated string group_ids = 6;
+  // Ohne Passkey kann sich das Konto nicht anmelden und braucht einen Einrichtungslink.
+  bool has_passkey = 7;
+}
+
+message Group {
+  // UUIDv7 in Textform (AD-4).
+  string id = 1;
+  string name = 2;
+}
+
+// Geheim: Wer die Adresse kennt, richtet den Passkey ein. Sie steht nur in dieser Antwort.
+message SetupLink {
+  // Vollständige Adresse, das Token steht im Fragment. Gilt 24 Stunden und einmal.
+  string url = 1;
+  // Mikrosekunden seit 1970-01-01 UTC.
+  int64 expires_at_micros = 2;
+}
+
+message CreateAccountRequest {
+  flagme.common.v1.Principal principal = 1;
+  // 1 bis 64 Zeichen aus a-z, 0-9, Punkt, _ und -.
+  string user_name = 2;
+  // 1 bis 100 Zeichen, ohne Steuerzeichen und ohne Leerraum am Rand.
+  string display_name = 3;
+  string role = 4;
+  repeated string group_ids = 5;
+}
+
+message CreateAccountResponse {
+  Account account = 1;
+  SetupLink setup_link = 2;
+}
+
+// Was fehlt, bleibt wie es ist; mindestens ein Feld ist nötig.
+message UpdateAccountRequest {
+  flagme.common.v1.Principal principal = 1;
+  string account_id = 2;
+  optional string role = 3;
+  optional string status = 4;
+  GroupSelection groups = 5;
+}
+
+// Alle Gruppen des Kontos nach der Änderung; leer heißt keine.
+message GroupSelection {
+  repeated string group_ids = 1;
+}
+
+message UpdateAccountResponse {
+  Account account = 1;
+}
+
+message CreateSetupLinkRequest {
+  flagme.common.v1.Principal principal = 1;
+  string account_id = 2;
+}
+
+message CreateSetupLinkResponse {
+  SetupLink setup_link = 1;
+}
+
+message ListGroupsRequest {
+  flagme.common.v1.Principal principal = 1;
+  // 1 bis 100.
+  uint32 limit = 2;
+  uint32 offset = 3;
+}
+
+message ListGroupsResponse {
+  repeated Group groups = 1;
+  // Zahl aller Gruppen, unabhängig von `limit` und `offset`.
+  uint64 total = 2;
+}
+
+message CreateGroupRequest {
+  flagme.common.v1.Principal principal = 1;
+  // Wie `display_name`; ohne Unterschied zwischen Groß und Klein einmalig.
+  string name = 2;
+}
+
+message CreateGroupResponse {
+  Group group = 1;
 }

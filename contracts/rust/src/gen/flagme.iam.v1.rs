@@ -35,6 +35,133 @@ pub struct Account {
     /// Name aus contracts/permissions/roles.yaml.
     #[prost(string, tag = "5")]
     pub role: ::prost::alloc::string::String,
+    /// Gruppen, denen das Konto angehört.
+    #[prost(string, repeated, tag = "6")]
+    pub group_ids: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    /// Ohne Passkey kann sich das Konto nicht anmelden und braucht einen Einrichtungslink.
+    #[prost(bool, tag = "7")]
+    pub has_passkey: bool,
+}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct Group {
+    /// UUIDv7 in Textform (AD-4).
+    #[prost(string, tag = "1")]
+    pub id: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub name: ::prost::alloc::string::String,
+}
+/// Geheim: Wer die Adresse kennt, richtet den Passkey ein. Sie steht nur in dieser Antwort.
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct SetupLink {
+    /// Vollständige Adresse, das Token steht im Fragment. Gilt 24 Stunden und einmal.
+    #[prost(string, tag = "1")]
+    pub url: ::prost::alloc::string::String,
+    /// Mikrosekunden seit 1970-01-01 UTC.
+    #[prost(int64, tag = "2")]
+    pub expires_at_micros: i64,
+}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct CreateAccountRequest {
+    #[prost(message, optional, tag = "1")]
+    pub principal: ::core::option::Option<super::super::common::v1::Principal>,
+    /// 1 bis 64 Zeichen aus a-z, 0-9, Punkt, _ und -.
+    #[prost(string, tag = "2")]
+    pub user_name: ::prost::alloc::string::String,
+    /// 1 bis 100 Zeichen, ohne Steuerzeichen und ohne Leerraum am Rand.
+    #[prost(string, tag = "3")]
+    pub display_name: ::prost::alloc::string::String,
+    #[prost(string, tag = "4")]
+    pub role: ::prost::alloc::string::String,
+    #[prost(string, repeated, tag = "5")]
+    pub group_ids: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct CreateAccountResponse {
+    #[prost(message, optional, tag = "1")]
+    pub account: ::core::option::Option<Account>,
+    #[prost(message, optional, tag = "2")]
+    pub setup_link: ::core::option::Option<SetupLink>,
+}
+/// Was fehlt, bleibt wie es ist; mindestens ein Feld ist nötig.
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct UpdateAccountRequest {
+    #[prost(message, optional, tag = "1")]
+    pub principal: ::core::option::Option<super::super::common::v1::Principal>,
+    #[prost(string, tag = "2")]
+    pub account_id: ::prost::alloc::string::String,
+    #[prost(string, optional, tag = "3")]
+    pub role: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag = "4")]
+    pub status: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(message, optional, tag = "5")]
+    pub groups: ::core::option::Option<GroupSelection>,
+}
+/// Alle Gruppen des Kontos nach der Änderung; leer heißt keine.
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GroupSelection {
+    #[prost(string, repeated, tag = "1")]
+    pub group_ids: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct UpdateAccountResponse {
+    #[prost(message, optional, tag = "1")]
+    pub account: ::core::option::Option<Account>,
+}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct CreateSetupLinkRequest {
+    #[prost(message, optional, tag = "1")]
+    pub principal: ::core::option::Option<super::super::common::v1::Principal>,
+    #[prost(string, tag = "2")]
+    pub account_id: ::prost::alloc::string::String,
+}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct CreateSetupLinkResponse {
+    #[prost(message, optional, tag = "1")]
+    pub setup_link: ::core::option::Option<SetupLink>,
+}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ListGroupsRequest {
+    #[prost(message, optional, tag = "1")]
+    pub principal: ::core::option::Option<super::super::common::v1::Principal>,
+    /// 1 bis 100.
+    #[prost(uint32, tag = "2")]
+    pub limit: u32,
+    #[prost(uint32, tag = "3")]
+    pub offset: u32,
+}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct ListGroupsResponse {
+    #[prost(message, repeated, tag = "1")]
+    pub groups: ::prost::alloc::vec::Vec<Group>,
+    /// Zahl aller Gruppen, unabhängig von `limit` und `offset`.
+    #[prost(uint64, tag = "2")]
+    pub total: u64,
+}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct CreateGroupRequest {
+    #[prost(message, optional, tag = "1")]
+    pub principal: ::core::option::Option<super::super::common::v1::Principal>,
+    /// Wie `display_name`; ohne Unterschied zwischen Groß und Klein einmalig.
+    #[prost(string, tag = "2")]
+    pub name: ::prost::alloc::string::String,
+}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct CreateGroupResponse {
+    #[prost(message, optional, tag = "1")]
+    pub group: ::core::option::Option<Group>,
 }
 /// Generated client implementations.
 pub mod account_service_client {
@@ -48,13 +175,18 @@ pub mod account_service_client {
     )]
     use tonic::codegen::*;
     use tonic::codegen::http::Uri;
-    /// Konten verwalten. Jede Methode verlangt eine Berechtigung aus contracts/permissions
+    /// Konten und Gruppen verwalten. Jede Methode verlangt eine Berechtigung aus contracts/permissions
     /// (AD-10); iam prüft sie anhand des Principal und hält eine Ablehnung im Audit-Log fest.
     ///
     /// Fehler, fachliche mit Grund aus `flagme.common.v1.ErrorReason`:
     /// PERMISSION_DENIED  dem Konto fehlt die Berechtigung (PERMISSION_MISSING); ohne Grund
     /// darf der aufrufende Service die Methode nicht nutzen (AD-38)
-    /// INVALID_ARGUMENT   Principal fehlt oder `limit` außerhalb der Grenzen
+    /// UNAUTHENTICATED    das handelnde Konto ist inzwischen nicht mehr aktiv (SESSION_INVALID)
+    /// INVALID_ARGUMENT   Principal fehlt oder `limit` außerhalb der Grenzen; mit Grund
+    /// INPUT_INVALID: Name, Rolle, Status oder Gruppe ungültig
+    /// NOT_FOUND          betroffenes Konto unbekannt (ACCOUNT_NOT_FOUND)
+    /// ALREADY_EXISTS     Name vergeben (USER_NAME_TAKEN, GROUP_NAME_TAKEN)
+    /// FAILED_PRECONDITION  Änderung verboten (CHANGE_NOT_ALLOWED)
     /// DEADLINE_EXCEEDED  Zeit des Aufrufs abgelaufen
     /// UNAVAILABLE        Datenbank nicht erreichbar
     /// INTERNAL           Defekt, etwa fehlende Rechte oder altes Schema; Wiederholen hilft nicht
@@ -163,6 +295,141 @@ pub mod account_service_client {
                 .insert(GrpcMethod::new("flagme.iam.v1.AccountService", "ListAccounts"));
             self.inner.unary(req, path, codec).await
         }
+        /// Legt ein aktives Konto samt Einrichtungslink an. Verlangt `user.manage`.
+        pub async fn create_account(
+            &mut self,
+            request: impl tonic::IntoRequest<super::CreateAccountRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::CreateAccountResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/flagme.iam.v1.AccountService/CreateAccount",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(
+                    GrpcMethod::new("flagme.iam.v1.AccountService", "CreateAccount"),
+                );
+            self.inner.unary(req, path, codec).await
+        }
+        /// Ändert Rolle, Status und Gruppen, ganz oder gar nicht. Verlangt `user.manage`.
+        /// Niemand ändert eigene Rolle oder eigenen Status, der erste Admin bleibt Admin
+        /// (CHANGE_NOT_ALLOWED). Ein nicht aktives Konto verliert alle Sessions und seinen
+        /// offenen Einrichtungslink. Ein unveränderter Wert ist kein Fehler.
+        pub async fn update_account(
+            &mut self,
+            request: impl tonic::IntoRequest<super::UpdateAccountRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::UpdateAccountResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/flagme.iam.v1.AccountService/UpdateAccount",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(
+                    GrpcMethod::new("flagme.iam.v1.AccountService", "UpdateAccount"),
+                );
+            self.inner.unary(req, path, codec).await
+        }
+        /// Neuer Einrichtungslink; der alte gilt nicht mehr. Nur für ein aktives Konto ohne
+        /// Passkey, sonst CHANGE_NOT_ALLOWED. Verlangt `user.manage`.
+        pub async fn create_setup_link(
+            &mut self,
+            request: impl tonic::IntoRequest<super::CreateSetupLinkRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::CreateSetupLinkResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/flagme.iam.v1.AccountService/CreateSetupLink",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(
+                    GrpcMethod::new("flagme.iam.v1.AccountService", "CreateSetupLink"),
+                );
+            self.inner.unary(req, path, codec).await
+        }
+        /// Alle Gruppen, sortiert nach Name. Verlangt `user.read`.
+        pub async fn list_groups(
+            &mut self,
+            request: impl tonic::IntoRequest<super::ListGroupsRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::ListGroupsResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/flagme.iam.v1.AccountService/ListGroups",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("flagme.iam.v1.AccountService", "ListGroups"));
+            self.inner.unary(req, path, codec).await
+        }
+        /// Verlangt `user.manage`.
+        pub async fn create_group(
+            &mut self,
+            request: impl tonic::IntoRequest<super::CreateGroupRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::CreateGroupResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/flagme.iam.v1.AccountService/CreateGroup",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("flagme.iam.v1.AccountService", "CreateGroup"));
+            self.inner.unary(req, path, codec).await
+        }
     }
 }
 /// Generated server implementations.
@@ -187,14 +454,63 @@ pub mod account_service_server {
             tonic::Response<super::ListAccountsResponse>,
             tonic::Status,
         >;
+        /// Legt ein aktives Konto samt Einrichtungslink an. Verlangt `user.manage`.
+        async fn create_account(
+            &self,
+            request: tonic::Request<super::CreateAccountRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::CreateAccountResponse>,
+            tonic::Status,
+        >;
+        /// Ändert Rolle, Status und Gruppen, ganz oder gar nicht. Verlangt `user.manage`.
+        /// Niemand ändert eigene Rolle oder eigenen Status, der erste Admin bleibt Admin
+        /// (CHANGE_NOT_ALLOWED). Ein nicht aktives Konto verliert alle Sessions und seinen
+        /// offenen Einrichtungslink. Ein unveränderter Wert ist kein Fehler.
+        async fn update_account(
+            &self,
+            request: tonic::Request<super::UpdateAccountRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::UpdateAccountResponse>,
+            tonic::Status,
+        >;
+        /// Neuer Einrichtungslink; der alte gilt nicht mehr. Nur für ein aktives Konto ohne
+        /// Passkey, sonst CHANGE_NOT_ALLOWED. Verlangt `user.manage`.
+        async fn create_setup_link(
+            &self,
+            request: tonic::Request<super::CreateSetupLinkRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::CreateSetupLinkResponse>,
+            tonic::Status,
+        >;
+        /// Alle Gruppen, sortiert nach Name. Verlangt `user.read`.
+        async fn list_groups(
+            &self,
+            request: tonic::Request<super::ListGroupsRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::ListGroupsResponse>,
+            tonic::Status,
+        >;
+        /// Verlangt `user.manage`.
+        async fn create_group(
+            &self,
+            request: tonic::Request<super::CreateGroupRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::CreateGroupResponse>,
+            tonic::Status,
+        >;
     }
-    /// Konten verwalten. Jede Methode verlangt eine Berechtigung aus contracts/permissions
+    /// Konten und Gruppen verwalten. Jede Methode verlangt eine Berechtigung aus contracts/permissions
     /// (AD-10); iam prüft sie anhand des Principal und hält eine Ablehnung im Audit-Log fest.
     ///
     /// Fehler, fachliche mit Grund aus `flagme.common.v1.ErrorReason`:
     /// PERMISSION_DENIED  dem Konto fehlt die Berechtigung (PERMISSION_MISSING); ohne Grund
     /// darf der aufrufende Service die Methode nicht nutzen (AD-38)
-    /// INVALID_ARGUMENT   Principal fehlt oder `limit` außerhalb der Grenzen
+    /// UNAUTHENTICATED    das handelnde Konto ist inzwischen nicht mehr aktiv (SESSION_INVALID)
+    /// INVALID_ARGUMENT   Principal fehlt oder `limit` außerhalb der Grenzen; mit Grund
+    /// INPUT_INVALID: Name, Rolle, Status oder Gruppe ungültig
+    /// NOT_FOUND          betroffenes Konto unbekannt (ACCOUNT_NOT_FOUND)
+    /// ALREADY_EXISTS     Name vergeben (USER_NAME_TAKEN, GROUP_NAME_TAKEN)
+    /// FAILED_PRECONDITION  Änderung verboten (CHANGE_NOT_ALLOWED)
     /// DEADLINE_EXCEEDED  Zeit des Aufrufs abgelaufen
     /// UNAVAILABLE        Datenbank nicht erreichbar
     /// INTERNAL           Defekt, etwa fehlende Rechte oder altes Schema; Wiederholen hilft nicht
@@ -319,6 +635,232 @@ pub mod account_service_server {
                     };
                     Box::pin(fut)
                 }
+                "/flagme.iam.v1.AccountService/CreateAccount" => {
+                    #[allow(non_camel_case_types)]
+                    struct CreateAccountSvc<T: AccountService>(pub Arc<T>);
+                    impl<
+                        T: AccountService,
+                    > tonic::server::UnaryService<super::CreateAccountRequest>
+                    for CreateAccountSvc<T> {
+                        type Response = super::CreateAccountResponse;
+                        type Future = BoxFuture<
+                            tonic::Response<Self::Response>,
+                            tonic::Status,
+                        >;
+                        fn call(
+                            &mut self,
+                            request: tonic::Request<super::CreateAccountRequest>,
+                        ) -> Self::Future {
+                            let inner = Arc::clone(&self.0);
+                            let fut = async move {
+                                <T as AccountService>::create_account(&inner, request).await
+                            };
+                            Box::pin(fut)
+                        }
+                    }
+                    let accept_compression_encodings = self.accept_compression_encodings;
+                    let send_compression_encodings = self.send_compression_encodings;
+                    let max_decoding_message_size = self.max_decoding_message_size;
+                    let max_encoding_message_size = self.max_encoding_message_size;
+                    let inner = self.inner.clone();
+                    let fut = async move {
+                        let method = CreateAccountSvc(inner);
+                        let codec = tonic_prost::ProstCodec::default();
+                        let mut grpc = tonic::server::Grpc::new(codec)
+                            .apply_compression_config(
+                                accept_compression_encodings,
+                                send_compression_encodings,
+                            )
+                            .apply_max_message_size_config(
+                                max_decoding_message_size,
+                                max_encoding_message_size,
+                            );
+                        let res = grpc.unary(method, req).await;
+                        Ok(res)
+                    };
+                    Box::pin(fut)
+                }
+                "/flagme.iam.v1.AccountService/UpdateAccount" => {
+                    #[allow(non_camel_case_types)]
+                    struct UpdateAccountSvc<T: AccountService>(pub Arc<T>);
+                    impl<
+                        T: AccountService,
+                    > tonic::server::UnaryService<super::UpdateAccountRequest>
+                    for UpdateAccountSvc<T> {
+                        type Response = super::UpdateAccountResponse;
+                        type Future = BoxFuture<
+                            tonic::Response<Self::Response>,
+                            tonic::Status,
+                        >;
+                        fn call(
+                            &mut self,
+                            request: tonic::Request<super::UpdateAccountRequest>,
+                        ) -> Self::Future {
+                            let inner = Arc::clone(&self.0);
+                            let fut = async move {
+                                <T as AccountService>::update_account(&inner, request).await
+                            };
+                            Box::pin(fut)
+                        }
+                    }
+                    let accept_compression_encodings = self.accept_compression_encodings;
+                    let send_compression_encodings = self.send_compression_encodings;
+                    let max_decoding_message_size = self.max_decoding_message_size;
+                    let max_encoding_message_size = self.max_encoding_message_size;
+                    let inner = self.inner.clone();
+                    let fut = async move {
+                        let method = UpdateAccountSvc(inner);
+                        let codec = tonic_prost::ProstCodec::default();
+                        let mut grpc = tonic::server::Grpc::new(codec)
+                            .apply_compression_config(
+                                accept_compression_encodings,
+                                send_compression_encodings,
+                            )
+                            .apply_max_message_size_config(
+                                max_decoding_message_size,
+                                max_encoding_message_size,
+                            );
+                        let res = grpc.unary(method, req).await;
+                        Ok(res)
+                    };
+                    Box::pin(fut)
+                }
+                "/flagme.iam.v1.AccountService/CreateSetupLink" => {
+                    #[allow(non_camel_case_types)]
+                    struct CreateSetupLinkSvc<T: AccountService>(pub Arc<T>);
+                    impl<
+                        T: AccountService,
+                    > tonic::server::UnaryService<super::CreateSetupLinkRequest>
+                    for CreateSetupLinkSvc<T> {
+                        type Response = super::CreateSetupLinkResponse;
+                        type Future = BoxFuture<
+                            tonic::Response<Self::Response>,
+                            tonic::Status,
+                        >;
+                        fn call(
+                            &mut self,
+                            request: tonic::Request<super::CreateSetupLinkRequest>,
+                        ) -> Self::Future {
+                            let inner = Arc::clone(&self.0);
+                            let fut = async move {
+                                <T as AccountService>::create_setup_link(&inner, request)
+                                    .await
+                            };
+                            Box::pin(fut)
+                        }
+                    }
+                    let accept_compression_encodings = self.accept_compression_encodings;
+                    let send_compression_encodings = self.send_compression_encodings;
+                    let max_decoding_message_size = self.max_decoding_message_size;
+                    let max_encoding_message_size = self.max_encoding_message_size;
+                    let inner = self.inner.clone();
+                    let fut = async move {
+                        let method = CreateSetupLinkSvc(inner);
+                        let codec = tonic_prost::ProstCodec::default();
+                        let mut grpc = tonic::server::Grpc::new(codec)
+                            .apply_compression_config(
+                                accept_compression_encodings,
+                                send_compression_encodings,
+                            )
+                            .apply_max_message_size_config(
+                                max_decoding_message_size,
+                                max_encoding_message_size,
+                            );
+                        let res = grpc.unary(method, req).await;
+                        Ok(res)
+                    };
+                    Box::pin(fut)
+                }
+                "/flagme.iam.v1.AccountService/ListGroups" => {
+                    #[allow(non_camel_case_types)]
+                    struct ListGroupsSvc<T: AccountService>(pub Arc<T>);
+                    impl<
+                        T: AccountService,
+                    > tonic::server::UnaryService<super::ListGroupsRequest>
+                    for ListGroupsSvc<T> {
+                        type Response = super::ListGroupsResponse;
+                        type Future = BoxFuture<
+                            tonic::Response<Self::Response>,
+                            tonic::Status,
+                        >;
+                        fn call(
+                            &mut self,
+                            request: tonic::Request<super::ListGroupsRequest>,
+                        ) -> Self::Future {
+                            let inner = Arc::clone(&self.0);
+                            let fut = async move {
+                                <T as AccountService>::list_groups(&inner, request).await
+                            };
+                            Box::pin(fut)
+                        }
+                    }
+                    let accept_compression_encodings = self.accept_compression_encodings;
+                    let send_compression_encodings = self.send_compression_encodings;
+                    let max_decoding_message_size = self.max_decoding_message_size;
+                    let max_encoding_message_size = self.max_encoding_message_size;
+                    let inner = self.inner.clone();
+                    let fut = async move {
+                        let method = ListGroupsSvc(inner);
+                        let codec = tonic_prost::ProstCodec::default();
+                        let mut grpc = tonic::server::Grpc::new(codec)
+                            .apply_compression_config(
+                                accept_compression_encodings,
+                                send_compression_encodings,
+                            )
+                            .apply_max_message_size_config(
+                                max_decoding_message_size,
+                                max_encoding_message_size,
+                            );
+                        let res = grpc.unary(method, req).await;
+                        Ok(res)
+                    };
+                    Box::pin(fut)
+                }
+                "/flagme.iam.v1.AccountService/CreateGroup" => {
+                    #[allow(non_camel_case_types)]
+                    struct CreateGroupSvc<T: AccountService>(pub Arc<T>);
+                    impl<
+                        T: AccountService,
+                    > tonic::server::UnaryService<super::CreateGroupRequest>
+                    for CreateGroupSvc<T> {
+                        type Response = super::CreateGroupResponse;
+                        type Future = BoxFuture<
+                            tonic::Response<Self::Response>,
+                            tonic::Status,
+                        >;
+                        fn call(
+                            &mut self,
+                            request: tonic::Request<super::CreateGroupRequest>,
+                        ) -> Self::Future {
+                            let inner = Arc::clone(&self.0);
+                            let fut = async move {
+                                <T as AccountService>::create_group(&inner, request).await
+                            };
+                            Box::pin(fut)
+                        }
+                    }
+                    let accept_compression_encodings = self.accept_compression_encodings;
+                    let send_compression_encodings = self.send_compression_encodings;
+                    let max_decoding_message_size = self.max_decoding_message_size;
+                    let max_encoding_message_size = self.max_encoding_message_size;
+                    let inner = self.inner.clone();
+                    let fut = async move {
+                        let method = CreateGroupSvc(inner);
+                        let codec = tonic_prost::ProstCodec::default();
+                        let mut grpc = tonic::server::Grpc::new(codec)
+                            .apply_compression_config(
+                                accept_compression_encodings,
+                                send_compression_encodings,
+                            )
+                            .apply_max_message_size_config(
+                                max_decoding_message_size,
+                                max_encoding_message_size,
+                            );
+                        let res = grpc.unary(method, req).await;
+                        Ok(res)
+                    };
+                    Box::pin(fut)
+                }
                 _ => {
                     Box::pin(async move {
                         let mut response = http::Response::new(
@@ -359,7 +901,7 @@ pub mod account_service_server {
         const NAME: &'static str = SERVICE_NAME;
     }
 }
-/// Nur IDs, Art, Zeit und Name der Berechtigung (AD-44).
+/// Nur IDs, Art, Zeit und Codes, nie Namen von Konten oder Gruppen (AD-44).
 #[allow(clippy::all)]
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct AuditEvent {
@@ -368,6 +910,7 @@ pub struct AuditEvent {
     pub id: ::prost::alloc::string::String,
     #[prost(enumeration = "AuditEventKind", tag = "2")]
     pub kind: i32,
+    /// Das handelnde Konto.
     #[prost(string, tag = "3")]
     pub account_id: ::prost::alloc::string::String,
     /// Fehlt, wenn keine Anfrage der Auslöser war (Bootstrap).
@@ -380,6 +923,17 @@ pub struct AuditEvent {
     /// Kennt der Empfänger sie nicht, quittiert er das Ereignis nicht.
     #[prost(string, optional, tag = "6")]
     pub permission: ::core::option::Option<::prost::alloc::string::String>,
+    /// Das betroffene Konto; nur und immer bei ACCOUNT_CREATED, SETUP_LINK_ISSUED,
+    /// ROLE_CHANGED, STATUS_CHANGED, GROUP_MEMBER_ADDED und GROUP_MEMBER_REMOVED.
+    #[prost(string, optional, tag = "7")]
+    pub target_account_id: ::core::option::Option<::prost::alloc::string::String>,
+    /// Nur und immer bei GROUP_CREATED, GROUP_MEMBER_ADDED und GROUP_MEMBER_REMOVED.
+    #[prost(string, optional, tag = "8")]
+    pub group_id: ::core::option::Option<::prost::alloc::string::String>,
+    /// Nur und immer bei ACCOUNT_CREATED und ROLE_CHANGED (Rolle) und bei STATUS_CHANGED
+    /// (Status). Kennt der Empfänger den Wert nicht, quittiert er das Ereignis nicht.
+    #[prost(string, optional, tag = "9")]
+    pub new_value: ::core::option::Option<::prost::alloc::string::String>,
 }
 #[allow(clippy::all)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
@@ -415,6 +969,16 @@ pub enum AuditEventKind {
     SignedOut = 4,
     /// Aktion abgewiesen, weil dem Konto die Berechtigung fehlt.
     ActionDenied = 5,
+    /// Konto angelegt, samt seinem ersten Einrichtungslink; `new_value` ist die Rolle.
+    AccountCreated = 6,
+    /// Neuer Einrichtungslink für ein bestehendes Konto.
+    SetupLinkIssued = 7,
+    RoleChanged = 8,
+    StatusChanged = 9,
+    GroupCreated = 10,
+    /// Auch beim Anlegen eines Kontos, je Gruppe einmal.
+    GroupMemberAdded = 11,
+    GroupMemberRemoved = 12,
 }
 impl AuditEventKind {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -429,6 +993,13 @@ impl AuditEventKind {
             Self::SignedIn => "AUDIT_EVENT_KIND_SIGNED_IN",
             Self::SignedOut => "AUDIT_EVENT_KIND_SIGNED_OUT",
             Self::ActionDenied => "AUDIT_EVENT_KIND_ACTION_DENIED",
+            Self::AccountCreated => "AUDIT_EVENT_KIND_ACCOUNT_CREATED",
+            Self::SetupLinkIssued => "AUDIT_EVENT_KIND_SETUP_LINK_ISSUED",
+            Self::RoleChanged => "AUDIT_EVENT_KIND_ROLE_CHANGED",
+            Self::StatusChanged => "AUDIT_EVENT_KIND_STATUS_CHANGED",
+            Self::GroupCreated => "AUDIT_EVENT_KIND_GROUP_CREATED",
+            Self::GroupMemberAdded => "AUDIT_EVENT_KIND_GROUP_MEMBER_ADDED",
+            Self::GroupMemberRemoved => "AUDIT_EVENT_KIND_GROUP_MEMBER_REMOVED",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -440,6 +1011,13 @@ impl AuditEventKind {
             "AUDIT_EVENT_KIND_SIGNED_IN" => Some(Self::SignedIn),
             "AUDIT_EVENT_KIND_SIGNED_OUT" => Some(Self::SignedOut),
             "AUDIT_EVENT_KIND_ACTION_DENIED" => Some(Self::ActionDenied),
+            "AUDIT_EVENT_KIND_ACCOUNT_CREATED" => Some(Self::AccountCreated),
+            "AUDIT_EVENT_KIND_SETUP_LINK_ISSUED" => Some(Self::SetupLinkIssued),
+            "AUDIT_EVENT_KIND_ROLE_CHANGED" => Some(Self::RoleChanged),
+            "AUDIT_EVENT_KIND_STATUS_CHANGED" => Some(Self::StatusChanged),
+            "AUDIT_EVENT_KIND_GROUP_CREATED" => Some(Self::GroupCreated),
+            "AUDIT_EVENT_KIND_GROUP_MEMBER_ADDED" => Some(Self::GroupMemberAdded),
+            "AUDIT_EVENT_KIND_GROUP_MEMBER_REMOVED" => Some(Self::GroupMemberRemoved),
             _ => None,
         }
     }
