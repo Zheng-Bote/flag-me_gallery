@@ -1,0 +1,11 @@
+# Geschlossene Liste der Berechtigungen (AD-10): je Zeile `- <name>`.
+- image.upload
+- image.edit
+- image.delete
+- image.purge
+- image.manage
+- album.edit
+- album.publish
+- user.read
+- user.manage
+- system.admin

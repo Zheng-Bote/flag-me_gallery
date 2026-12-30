@@ -42,3 +42,7 @@
 - source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-audit-log-halt-anmeldungen-und-kontoereignisse-fest-plan.md`
   summary: `deploy/ci/contracts.sh` soll mit dem letzten Tag vor der eigenen Version vergleichen, nicht mit dem neuesten.
   evidence: Neue Vertrags-Tags werden vor dem Pull Request gepusht. `git tag --sort=-v:refname | head -n 1` liefert dann das eigene Tag, und `buf breaking` bemerkt keinen Bruch.
+
+- source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-rollen-bestimmen-was-ein-konto-tun-darf-plan.md`
+  summary: Rate Limit (Story 10) auch für abgewiesene Aktionen, damit ein angemeldetes Konto das Audit-Log nicht beliebig füllen kann.
+  evidence: Jede Ablehnung ist ein eigener Eintrag, und Einträge bleiben vorerst unbegrenzt.

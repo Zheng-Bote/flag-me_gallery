@@ -171,6 +171,7 @@ start_login=flagme.iam.v1.AuthService/StartLogin
 start_authentication=flagme.webauthn.v1.WebauthnService/StartAuthentication
 health_check=grpc.health.v1.Health/Check
 list_events=flagme.iam.v1.AuditService/ListEvents
+list_accounts=flagme.iam.v1.AccountService/ListAccounts
 
 other_passwd() { # <service> <sed-ausdruck>; der Service ordnet uids danach falsch zu
   install -d -m 0755 /run/flagme-ci "/run/systemd/system/$1.service.d"
@@ -268,6 +269,60 @@ warned() { # die api meldet seit ihrem letzten Start nicht übernommene Audit-Er
     jq -en '[inputs | select(.level == "WARN" and (.message | startswith("Audit-Ereignisse nicht übernommen")))] | length > 0' >/dev/null ||
     bad "keine Warnung im Log der api"
 }
+new_session() { # <benutzername>; Session ohne Passkey, gibt ihr Token aus
+  local token
+  token="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n')"
+  db_admin "INSERT INTO iam.sessions (account_id, token_hash)
+    SELECT id, sha256(convert_to('$token', 'UTF8')) FROM iam.accounts WHERE user_name = '$1'"
+  echo "$token"
+}
+accounts() { # <token>; Inhalt der Antwort, ihre Kopfzeilen stehen danach in $work/headers
+  request GET /api/v1/accounts --dump-header "$work/headers" -H "Cookie: __Host-flagme_session=$1"
+}
+answered() { # <http-status> <code> <inhalt>; prüft auch, dass Kopfzeile und Envelope dieselbe ID nennen
+  local id
+  id="$(answer_id)"
+  [[ "$id" =~ ^[0-9a-f-]{36}$ && "$(head -n 1 "$work/headers")" == "HTTP/1.1 $1 "* ]] || bad "Kopfzeilen: $(cat "$work/headers")" || return 1
+  jq -e --argjson status "$1" --arg code "$2" --arg id "$id" \
+    '.status == $status and .code == $code and .id == $id' <<<"$3" >/dev/null || bad "Antwort: $3"
+}
+answer_id() { tr -d '\r' <"$work/headers" | sed -n 's/^x-request-id: //Ip'; }
+entries() { # <request-id>; Zahl der Einträge zu einer Anfrage, vorgemerkt oder schon übernommen
+  db_admin "SELECT (SELECT count(*) FROM iam.audit_outbox WHERE request_id = '$1')
+    + (SELECT count(*) FROM audit.events WHERE request_id = '$1')"
+}
+accounts_shown() { # <token>; 200 mit allen Konten, kein Eintrag im Audit-Log
+  local body
+  body="$(accounts "$1")"
+  answered 200 OK "$body"
+  jq -e '[.data[].userName] == ["ci-admin","ci-editor","ci-viewer"] and .meta.count == 3' <<<"$body" >/dev/null || bad "Konten: $body"
+  [[ "$(entries "$(answer_id)")" == 0 ]] || bad "Eintrag trotz Erlaubnis"
+}
+accounts_refused() { # <token> <benutzername>; 403 ohne Daten und genau ein passender Eintrag
+  local body id got=""
+  body="$(accounts "$1")"
+  answered 403 FORBIDDEN "$body"
+  jq -e '.data == null' <<<"$body" >/dev/null || bad "Daten trotz Ablehnung"
+  id="$(answer_id)"
+  for _ in $(seq 20); do
+    # Alle Einträge zur Anfrage, davon passende, und was in iam noch wartet.
+    got="$(db_admin "SELECT count(*) || ' ' || count(*) FILTER (WHERE kind = 'action_denied' AND permission = 'user.read'
+        AND account_id = (SELECT id FROM iam.accounts WHERE user_name = '$2')) || ' ' || (SELECT count(*) FROM iam.audit_outbox)
+      FROM audit.events WHERE request_id = '$id'")"
+    [[ "$got" != "1 1 0" ]] || return 0
+    sleep 0.5
+  done
+  bad "Einträge zu $id: $got statt 1 1 0"
+}
+accounts_need_session() { # <token>; 401, kein Eintrag im Audit-Log
+  local body
+  body="$(accounts "$1")"
+  answered 401 UNAUTHENTICATED "$body"
+  [[ "$(entries "$(answer_id)")" == 0 ]] || bad "Eintrag ohne Konto"
+}
+swap_roles() { # Admin und Viewer tauschen, ihre Sessions laufen weiter
+  db_admin "UPDATE iam.accounts SET role = CASE role WHEN 'admin' THEN 'viewer' ELSE 'admin' END WHERE user_name IN ('ci-admin', 'ci-viewer')"
+}
 denied() { # <rolle> <sql>; nur fehlende Rechte zählen, kein anderer Fehler
   local output
   if output="$(sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate -d flagme -c "SET ROLE $1; $2" 2>&1)"; then
@@ -336,6 +391,8 @@ expect "api ruft iam auf" answers 0 flagme-api iam "$start_login"
 expect "fremder User wird abgewiesen" answers 7 flagme-migrate iam "$start_login"
 expect "api holt Audit-Ereignisse bei iam ab" answers 0 flagme-api iam "$list_events"
 expect "fremder User bekommt keine Audit-Ereignisse" answers 7 flagme-migrate iam "$list_events"
+expect "fremder User bekommt keine Konten" answers 7 flagme-migrate iam "$list_accounts"
+expect "auch die api bekommt ohne Principal keine Konten" answers 3 flagme-api iam "$list_accounts"
 expect "fremder User wird auch mit falschem Namen abgewiesen" answers 7 flagme-migrate iam "$start_login" -H 'x-flagme-caller: api'
 other_passwd iam "s/^(flagme-api:[^:]*:)[0-9]+/\\1$(id -u flagme-migrate)/"
 expect "mit vertauschter uid gilt der fremde User als api" answers 0 flagme-migrate iam "$start_login"
@@ -426,6 +483,22 @@ db_admin 'GRANT USAGE ON SCHEMA iam TO api_app; GRANT SELECT ON iam.accounts TO 
 sabotaged "api_app mit Zugang zu iam" denied api_app "$read_iam"
 db_admin 'REVOKE SELECT ON iam.accounts FROM api_app; REVOKE USAGE ON SCHEMA iam FROM api_app'
 expect "danach erreicht api_app iam wieder nicht" denied api_app "$read_iam"
+
+echo "== Rollen"
+db_admin "INSERT INTO iam.accounts (user_name, display_name, role) VALUES ('ci-viewer', 'Viewer', 'viewer'), ('ci-editor', 'Editor', 'editor')"
+admin="$(new_session ci-admin)" viewer="$(new_session ci-viewer)" editor="$(new_session ci-editor)"
+expect "der Admin aus dem Bootstrap sieht die Konten" accounts_shown "$admin"
+expect "ein Viewer nicht, das Audit-Log hält es fest" accounts_refused "$viewer" ci-viewer
+expect "ein Editor auch nicht" accounts_refused "$editor" ci-editor
+expect "ohne gültige Session ist es keine Ablehnung" accounts_need_session unbekannt
+swap_roles
+sabotaged "Viewer mit der Rolle Admin" accounts_refused "$viewer" ci-viewer
+sabotaged "Admin mit der Rolle Viewer" accounts_shown "$admin"
+expect "vertauscht gilt sofort die neue Rolle: Viewer sieht die Konten" accounts_shown "$viewer"
+expect "und der Admin nicht mehr" accounts_refused "$admin" ci-admin
+swap_roles
+expect "danach sieht der Admin die Konten wieder" accounts_shown "$admin"
+expect "und der Viewer nicht" accounts_refused "$viewer" ci-viewer
 
 echo "== Datenbank"
 for db in flagme flagme_test; do expect "$db lehnt unverschlüsselte Verbindungen ab" unencrypted_refused "$db"; done

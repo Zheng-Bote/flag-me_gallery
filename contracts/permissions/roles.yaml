@@ -1,0 +1,4 @@
+# Berechtigungen der Standardrollen (AD-10): je Zeile `<rolle>: [<berechtigung>, …]`.
+viewer: []
+editor: [image.upload, image.edit, image.delete, album.edit]
+admin: [image.upload, image.edit, image.delete, image.purge, image.manage, album.edit, album.publish, user.read, user.manage, system.admin]

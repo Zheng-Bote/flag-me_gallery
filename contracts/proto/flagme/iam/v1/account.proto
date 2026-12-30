@@ -1,0 +1,44 @@
+syntax = "proto3";
+
+package flagme.iam.v1;
+
+import "flagme/common/v1/principal.proto";
+
+// Konten verwalten. Jede Methode verlangt eine Berechtigung aus contracts/permissions
+// (AD-10); iam prüft sie anhand des Principal und hält eine Ablehnung im Audit-Log fest.
+//
+// Fehler, fachliche mit Grund aus `flagme.common.v1.ErrorReason`:
+//   PERMISSION_DENIED  dem Konto fehlt die Berechtigung (PERMISSION_MISSING); ohne Grund
+//                      darf der aufrufende Service die Methode nicht nutzen (AD-38)
+//   INVALID_ARGUMENT   Principal fehlt oder `limit` außerhalb der Grenzen
+//   DEADLINE_EXCEEDED  Zeit des Aufrufs abgelaufen
+//   UNAVAILABLE        Datenbank nicht erreichbar
+//   INTERNAL           Defekt, etwa fehlende Rechte oder altes Schema; Wiederholen hilft nicht
+service AccountService {
+  // Alle Konten, sortiert nach Benutzername. Verlangt `user.read`.
+  rpc ListAccounts(ListAccountsRequest) returns (ListAccountsResponse);
+}
+
+message ListAccountsRequest {
+  flagme.common.v1.Principal principal = 1;
+  // 1 bis 100.
+  uint32 limit = 2;
+  uint32 offset = 3;
+}
+
+message ListAccountsResponse {
+  repeated Account accounts = 1;
+  // Zahl aller Konten, unabhängig von `limit` und `offset`.
+  uint64 total = 2;
+}
+
+message Account {
+  // UUIDv7 in Textform (AD-4).
+  string id = 1;
+  string user_name = 2;
+  string display_name = 3;
+  // `active`, `disabled` oder `locked`.
+  string status = 4;
+  // Name aus contracts/permissions/roles.yaml.
+  string role = 5;
+}
