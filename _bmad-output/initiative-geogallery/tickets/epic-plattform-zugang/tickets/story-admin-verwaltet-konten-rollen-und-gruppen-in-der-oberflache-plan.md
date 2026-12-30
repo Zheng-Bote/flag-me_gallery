@@ -3,7 +3,7 @@ title: 'Admin verwaltet Konten, Rollen und Gruppen in der Oberfläche'
 type: feature
 ticket: '7'
 created: '2026-12-30'
-status: built
+status: done
 baseline_revision: 'ffc73eaf57eefc6fe396b5f31d4d886c41d37a5d'
 route: full
 route_source: auto
