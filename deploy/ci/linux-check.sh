@@ -172,6 +172,7 @@ start_authentication=flagme.webauthn.v1.WebauthnService/StartAuthentication
 health_check=grpc.health.v1.Health/Check
 list_events=flagme.iam.v1.AuditService/ListEvents
 list_accounts=flagme.iam.v1.AccountService/ListAccounts
+update_account=flagme.iam.v1.AccountService/UpdateAccount
 
 other_passwd() { # <service> <sed-ausdruck>; der Service ordnet uids danach falsch zu
   install -d -m 0755 /run/flagme-ci "/run/systemd/system/$1.service.d"
@@ -298,27 +299,63 @@ accounts_shown() { # <token>; 200 mit allen Konten, kein Eintrag im Audit-Log
   jq -e '[.data[].userName] == ["ci-admin","ci-editor","ci-viewer"] and .meta.count == 3' <<<"$body" >/dev/null || bad "Konten: $body"
   [[ "$(entries "$(answer_id)")" == 0 ]] || bad "Eintrag trotz Erlaubnis"
 }
-accounts_refused() { # <token> <benutzername>; 403 ohne Daten und genau ein passender Eintrag
-  local body id got=""
-  body="$(accounts "$1")"
-  answered 403 FORBIDDEN "$body"
-  jq -e '.data == null' <<<"$body" >/dev/null || bad "Daten trotz Ablehnung"
+one_entry() { # <benutzername> <bedingung>; zur letzten Anfrage genau ein Eintrag dieses Kontos, und er passt
+  local id got=""
   id="$(answer_id)"
   for _ in $(seq 20); do
     # Alle Einträge zur Anfrage, davon passende, und was in iam noch wartet.
-    got="$(db_admin "SELECT count(*) || ' ' || count(*) FILTER (WHERE kind = 'action_denied' AND permission = 'user.read'
-        AND account_id = (SELECT id FROM iam.accounts WHERE user_name = '$2')) || ' ' || (SELECT count(*) FROM iam.audit_outbox)
+    got="$(db_admin "SELECT count(*) || ' ' || count(*) FILTER (WHERE $2
+        AND account_id = (SELECT id FROM iam.accounts WHERE user_name = '$1')) || ' ' || (SELECT count(*) FROM iam.audit_outbox)
       FROM audit.events WHERE request_id = '$id'")"
     [[ "$got" != "1 1 0" ]] || return 0
     sleep 0.5
   done
   bad "Einträge zu $id: $got statt 1 1 0"
 }
+accounts_refused() { # <token> <benutzername>; 403 ohne Daten und genau ein passender Eintrag
+  local body
+  body="$(accounts "$1")"
+  answered 403 FORBIDDEN "$body"
+  jq -e '.data == null' <<<"$body" >/dev/null || bad "Daten trotz Ablehnung"
+  one_entry "$2" "kind = 'action_denied' AND permission = 'user.read'"
+}
 accounts_need_session() { # <token>; 401, kein Eintrag im Audit-Log
   local body
   body="$(accounts "$1")"
   answered 401 UNAUTHENTICATED "$body"
   [[ "$(entries "$(answer_id)")" == 0 ]] || bad "Eintrag ohne Konto"
+}
+account_id() { db_admin "SELECT id FROM iam.accounts WHERE user_name = '$1'"; }
+account_status() { db_admin "SELECT status FROM iam.accounts WHERE user_name = '$1'"; }
+set_status() { # <token> <benutzername> <status>; wie accounts, über die api
+  local id
+  id="$(account_id "$2")"
+  request PATCH "/api/v1/accounts/$id" --dump-header "$work/headers" -H "Cookie: __Host-flagme_session=$1" \
+    -H 'Content-Type: application/json' --data "{\"status\":\"$3\"}"
+}
+change_refused() { # <token> <benutzername>; 403, der Editor bleibt aktiv, genau ein passender Eintrag
+  local body
+  body="$(set_status "$1" ci-editor locked)"
+  answered 403 FORBIDDEN "$body"
+  [[ "$(account_status ci-editor)" == active ]] || bad "Status trotz Ablehnung geändert"
+  one_entry "$2" "kind = 'action_denied' AND permission = 'user.manage'"
+}
+status_changed() { # <token> <benutzername> <status>; der Admin ändert, genau ein passender Eintrag
+  local body id
+  body="$(set_status "$1" "$2" "$3")"
+  answered 200 OK "$body"
+  jq -e --arg status "$3" '.data.status == $status' <<<"$body" >/dev/null || bad "Konto: $body"
+  id="$(account_id "$2")"
+  one_entry ci-admin "kind = 'status_changed' AND target_account_id = '$id' AND new_value = '$3'"
+}
+session_works() { # <token>
+  request GET /api/v1/me -H "Cookie: __Host-flagme_session=$1" | jq -e '.status == 200 and .code == "OK"' >/dev/null
+}
+locked_out() { # <token> <benutzername>; die Session gilt nicht mehr, und keine ist übrig
+  request GET /api/v1/me -H "Cookie: __Host-flagme_session=$1" |
+    jq -e '.status == 401 and .code == "UNAUTHENTICATED"' >/dev/null || bad "Session gilt noch"
+  [[ "$(db_admin "SELECT count(*) FROM iam.sessions s JOIN iam.accounts a ON a.id = s.account_id WHERE a.user_name = '$2'")" == 0 ]] ||
+    bad "Sessions übrig"
 }
 swap_roles() { # Admin und Viewer tauschen, ihre Sessions laufen weiter
   db_admin "UPDATE iam.accounts SET role = CASE role WHEN 'admin' THEN 'viewer' ELSE 'admin' END WHERE user_name IN ('ci-admin', 'ci-viewer')"
@@ -393,6 +430,8 @@ expect "api holt Audit-Ereignisse bei iam ab" answers 0 flagme-api iam "$list_ev
 expect "fremder User bekommt keine Audit-Ereignisse" answers 7 flagme-migrate iam "$list_events"
 expect "fremder User bekommt keine Konten" answers 7 flagme-migrate iam "$list_accounts"
 expect "auch die api bekommt ohne Principal keine Konten" answers 3 flagme-api iam "$list_accounts"
+expect "fremder User kann keine Konten ändern" answers 7 flagme-migrate iam "$update_account"
+expect "auch die api kann es ohne Principal nicht" answers 3 flagme-api iam "$update_account"
 expect "fremder User wird auch mit falschem Namen abgewiesen" answers 7 flagme-migrate iam "$start_login" -H 'x-flagme-caller: api'
 other_passwd iam "s/^(flagme-api:[^:]*:)[0-9]+/\\1$(id -u flagme-migrate)/"
 expect "mit vertauschter uid gilt der fremde User als api" answers 0 flagme-migrate iam "$start_login"
@@ -499,6 +538,24 @@ expect "und der Admin nicht mehr" accounts_refused "$admin" ci-admin
 swap_roles
 expect "danach sieht der Admin die Konten wieder" accounts_shown "$admin"
 expect "und der Viewer nicht" accounts_refused "$viewer" ci-viewer
+
+echo "== Konten ändern"
+expect "ein Viewer kann kein Konto sperren, das Audit-Log hält es fest" change_refused "$viewer" ci-viewer
+swap_roles
+sabotaged "Viewer mit der Rolle Admin sperrt" change_refused "$viewer" ci-viewer
+swap_roles
+# Die Gegenprobe hat den Editor wirklich gesperrt und damit seine Session beendet.
+expect "der Admin aktiviert den Editor wieder" status_changed "$admin" ci-editor active
+expect "danach kann der Viewer wieder nicht sperren" change_refused "$viewer" ci-viewer
+editor="$(new_session ci-editor)"
+expect "die Session des Editors läuft" session_works "$editor"
+sabotaged "laufende Session" locked_out "$editor" ci-editor
+expect "der Admin sperrt den Editor, das Audit-Log hält es fest" status_changed "$admin" ci-editor locked
+expect "seine Session endet sofort" locked_out "$editor" ci-editor
+sabotaged "dieselbe Sperre noch einmal ist keine Änderung" status_changed "$admin" ci-editor locked
+expect "der Admin aktiviert ihn wieder" status_changed "$admin" ci-editor active
+expect "die alte Session lebt nicht wieder auf" locked_out "$editor" ci-editor
+expect "der Admin selbst bleibt angemeldet" session_works "$admin"
 
 echo "== Datenbank"
 for db in flagme flagme_test; do expect "$db lehnt unverschlüsselte Verbindungen ab" unencrypted_refused "$db"; done

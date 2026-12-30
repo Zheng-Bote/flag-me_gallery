@@ -29,13 +29,24 @@ enum AuditEventKind {
   AUDIT_EVENT_KIND_SIGNED_OUT = 4;
   // Aktion abgewiesen, weil dem Konto die Berechtigung fehlt.
   AUDIT_EVENT_KIND_ACTION_DENIED = 5;
+  // Konto angelegt, samt seinem ersten Einrichtungslink; `new_value` ist die Rolle.
+  AUDIT_EVENT_KIND_ACCOUNT_CREATED = 6;
+  // Neuer Einrichtungslink für ein bestehendes Konto.
+  AUDIT_EVENT_KIND_SETUP_LINK_ISSUED = 7;
+  AUDIT_EVENT_KIND_ROLE_CHANGED = 8;
+  AUDIT_EVENT_KIND_STATUS_CHANGED = 9;
+  AUDIT_EVENT_KIND_GROUP_CREATED = 10;
+  // Auch beim Anlegen eines Kontos, je Gruppe einmal.
+  AUDIT_EVENT_KIND_GROUP_MEMBER_ADDED = 11;
+  AUDIT_EVENT_KIND_GROUP_MEMBER_REMOVED = 12;
 }
 
-// Nur IDs, Art, Zeit und Name der Berechtigung (AD-44).
+// Nur IDs, Art, Zeit und Codes, nie Namen von Konten oder Gruppen (AD-44).
 message AuditEvent {
   // UUIDv7 in Textform (AD-4), von iam vergeben.
   string id = 1;
   AuditEventKind kind = 2;
+  // Das handelnde Konto.
   string account_id = 3;
   // Fehlt, wenn keine Anfrage der Auslöser war (Bootstrap).
   optional string request_id = 4;
@@ -44,6 +55,14 @@ message AuditEvent {
   // Die fehlende Berechtigung aus contracts/permissions; nur und immer bei ACTION_DENIED.
   // Kennt der Empfänger sie nicht, quittiert er das Ereignis nicht.
   optional string permission = 6;
+  // Das betroffene Konto; nur und immer bei ACCOUNT_CREATED, SETUP_LINK_ISSUED,
+  // ROLE_CHANGED, STATUS_CHANGED, GROUP_MEMBER_ADDED und GROUP_MEMBER_REMOVED.
+  optional string target_account_id = 7;
+  // Nur und immer bei GROUP_CREATED, GROUP_MEMBER_ADDED und GROUP_MEMBER_REMOVED.
+  optional string group_id = 8;
+  // Nur und immer bei ACCOUNT_CREATED und ROLE_CHANGED (Rolle) und bei STATUS_CHANGED
+  // (Status). Kennt der Empfänger den Wert nicht, quittiert er das Ereignis nicht.
+  optional string new_value = 9;
 }
 
 message ListEventsRequest {}

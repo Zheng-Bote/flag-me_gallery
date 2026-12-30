@@ -3,7 +3,7 @@ title: 'Rollen bestimmen, was ein Konto tun darf'
 type: feature
 ticket: '6'
 created: '2026-12-30'
-status: built
+status: done
 baseline_revision: '5abd371d2e367f8dc9ae52983b84666775078ee4'
 route: full
 route_source: auto

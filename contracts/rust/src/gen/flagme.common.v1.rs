@@ -18,6 +18,16 @@ pub enum ErrorReason {
     SessionInvalid = 4,
     /// Dem Konto fehlt die verlangte Berechtigung (AD-10).
     PermissionMissing = 5,
+    /// Name, Rolle, Status oder Gruppe in der Anfrage ist ungültig.
+    InputInvalid = 6,
+    /// Das betroffene Konto gibt es nicht.
+    AccountNotFound = 7,
+    /// Benutzername schon vergeben.
+    UserNameTaken = 8,
+    /// Gruppenname schon vergeben, ohne Unterschied zwischen Groß und Klein.
+    GroupNameTaken = 9,
+    /// Diese Änderung ist für dieses Konto nie oder in seinem Zustand nicht erlaubt.
+    ChangeNotAllowed = 10,
 }
 impl ErrorReason {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -32,6 +42,11 @@ impl ErrorReason {
             Self::LoginRejected => "ERROR_REASON_LOGIN_REJECTED",
             Self::SessionInvalid => "ERROR_REASON_SESSION_INVALID",
             Self::PermissionMissing => "ERROR_REASON_PERMISSION_MISSING",
+            Self::InputInvalid => "ERROR_REASON_INPUT_INVALID",
+            Self::AccountNotFound => "ERROR_REASON_ACCOUNT_NOT_FOUND",
+            Self::UserNameTaken => "ERROR_REASON_USER_NAME_TAKEN",
+            Self::GroupNameTaken => "ERROR_REASON_GROUP_NAME_TAKEN",
+            Self::ChangeNotAllowed => "ERROR_REASON_CHANGE_NOT_ALLOWED",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -43,6 +58,11 @@ impl ErrorReason {
             "ERROR_REASON_LOGIN_REJECTED" => Some(Self::LoginRejected),
             "ERROR_REASON_SESSION_INVALID" => Some(Self::SessionInvalid),
             "ERROR_REASON_PERMISSION_MISSING" => Some(Self::PermissionMissing),
+            "ERROR_REASON_INPUT_INVALID" => Some(Self::InputInvalid),
+            "ERROR_REASON_ACCOUNT_NOT_FOUND" => Some(Self::AccountNotFound),
+            "ERROR_REASON_USER_NAME_TAKEN" => Some(Self::UserNameTaken),
+            "ERROR_REASON_GROUP_NAME_TAKEN" => Some(Self::GroupNameTaken),
+            "ERROR_REASON_CHANGE_NOT_ALLOWED" => Some(Self::ChangeNotAllowed),
             _ => None,
         }
     }

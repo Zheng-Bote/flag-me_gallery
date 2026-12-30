@@ -18,4 +18,14 @@ enum ErrorReason {
   ERROR_REASON_SESSION_INVALID = 4;
   // Dem Konto fehlt die verlangte Berechtigung (AD-10).
   ERROR_REASON_PERMISSION_MISSING = 5;
+  // Name, Rolle, Status oder Gruppe in der Anfrage ist ungültig.
+  ERROR_REASON_INPUT_INVALID = 6;
+  // Das betroffene Konto gibt es nicht.
+  ERROR_REASON_ACCOUNT_NOT_FOUND = 7;
+  // Benutzername schon vergeben.
+  ERROR_REASON_USER_NAME_TAKEN = 8;
+  // Gruppenname schon vergeben, ohne Unterschied zwischen Groß und Klein.
+  ERROR_REASON_GROUP_NAME_TAKEN = 9;
+  // Diese Änderung ist für dieses Konto nie oder in seinem Zustand nicht erlaubt.
+  ERROR_REASON_CHANGE_NOT_ALLOWED = 10;
 }
