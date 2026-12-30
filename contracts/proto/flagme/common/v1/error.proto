@@ -28,4 +28,8 @@ enum ErrorReason {
   ERROR_REASON_GROUP_NAME_TAKEN = 9;
   // Diese Änderung ist für dieses Konto nie oder in seinem Zustand nicht erlaubt.
   ERROR_REASON_CHANGE_NOT_ALLOWED = 10;
+  // Code beim Bestätigen von TOTP falsch; TOTP gilt noch nicht.
+  ERROR_REASON_TOTP_CODE_INVALID = 11;
+  // Die Anmeldung liegt für diese Änderung zu lange zurück.
+  ERROR_REASON_LOGIN_TOO_OLD = 12;
 }

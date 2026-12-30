@@ -72,12 +72,15 @@ config() { # <benutzer> <pfad>; Inhalt von stdin
   cat >"$2"
 }
 seal iam_app /etc/flagme iam flagme-iam
+# Nur für TOTP-Geheimnisse in der Datenbank, getrennt vom Schlüssel der Geheimnisdatei.
+/opt/flagme/bin/flagme-config keygen /etc/flagme/iam-totp.key k1
+chown flagme-iam: /etc/flagme/iam-totp.key
 seal iam_owner /etc/flagme iam-migrate flagme-migrate
 seal api_app /etc/flagme api flagme-api
 seal api_owner /etc/flagme api-migrate flagme-migrate
 printf '{"socket":"/run/flagme/webauthn.sock","rp_id":"localhost","origin":"http://localhost:4200"}\n' |
   config flagme-webauthn /etc/flagme/webauthn.json
-printf '{"socket":"/run/flagme/iam.sock","webauthn_socket":"/run/flagme/webauthn.sock","public_url":"http://localhost:4200","access":%s}\n' \
+printf '{"socket":"/run/flagme/iam.sock","webauthn_socket":"/run/flagme/webauthn.sock","public_url":"http://localhost:4200","totp_key_file":"/etc/flagme/iam-totp.key","access":%s}\n' \
   "$(access iam_app flagme /etc/flagme iam)" | config flagme-iam /etc/flagme/iam.json
 printf '{"access":%s}\n' "$(access iam_owner flagme /etc/flagme iam-migrate)" | config flagme-migrate /etc/flagme/iam-migrate.json
 printf '{"socket":"/run/flagme/api.sock","iam_socket":"/run/flagme/iam.sock","webauthn_socket":"/run/flagme/webauthn.sock","access":%s}\n' \

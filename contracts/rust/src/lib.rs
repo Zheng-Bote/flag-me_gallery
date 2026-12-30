@@ -55,10 +55,12 @@ pub enum ApiCode {
     UserNameTaken,
     GroupNameTaken,
     ChangeNotAllowed,
+    TotpCodeInvalid,
+    LoginTooOld,
 }
 
 impl ApiCode {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 17] = [
         Self::Ok,
         Self::ServiceDegraded,
         Self::NotFound,
@@ -74,6 +76,8 @@ impl ApiCode {
         Self::UserNameTaken,
         Self::GroupNameTaken,
         Self::ChangeNotAllowed,
+        Self::TotpCodeInvalid,
+        Self::LoginTooOld,
     ];
 
     #[must_use]
@@ -94,6 +98,8 @@ impl ApiCode {
             Self::UserNameTaken => "USER_NAME_TAKEN",
             Self::GroupNameTaken => "GROUP_NAME_TAKEN",
             Self::ChangeNotAllowed => "CHANGE_NOT_ALLOWED",
+            Self::TotpCodeInvalid => "TOTP_CODE_INVALID",
+            Self::LoginTooOld => "LOGIN_TOO_OLD",
         }
     }
 }
@@ -115,6 +121,8 @@ impl common::v1::ErrorReason {
             Self::UserNameTaken => Some(ApiCode::UserNameTaken),
             Self::GroupNameTaken => Some(ApiCode::GroupNameTaken),
             Self::ChangeNotAllowed => Some(ApiCode::ChangeNotAllowed),
+            Self::TotpCodeInvalid => Some(ApiCode::TotpCodeInvalid),
+            Self::LoginTooOld => Some(ApiCode::LoginTooOld),
         }
     }
 }
@@ -148,7 +156,7 @@ mod tests {
             .map(|(name, _)| name)
             .filter(|name| name.starts_with("ERROR_REASON_"))
             .collect();
-        assert_eq!(names.len(), 11);
+        assert_eq!(names.len(), 13);
         for name in names {
             let reason = ErrorReason::from_str_name(name).unwrap();
             assert_eq!(reason.as_str_name(), name);

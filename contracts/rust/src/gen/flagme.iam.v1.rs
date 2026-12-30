@@ -979,6 +979,8 @@ pub enum AuditEventKind {
     /// Auch beim Anlegen eines Kontos, je Gruppe einmal.
     GroupMemberAdded = 11,
     GroupMemberRemoved = 12,
+    /// TOTP mit einem Code bestätigt; erst ab hier gilt es für die Anmeldung.
+    TotpRegistered = 13,
 }
 impl AuditEventKind {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -1000,6 +1002,7 @@ impl AuditEventKind {
             Self::GroupCreated => "AUDIT_EVENT_KIND_GROUP_CREATED",
             Self::GroupMemberAdded => "AUDIT_EVENT_KIND_GROUP_MEMBER_ADDED",
             Self::GroupMemberRemoved => "AUDIT_EVENT_KIND_GROUP_MEMBER_REMOVED",
+            Self::TotpRegistered => "AUDIT_EVENT_KIND_TOTP_REGISTERED",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -1018,6 +1021,7 @@ impl AuditEventKind {
             "AUDIT_EVENT_KIND_GROUP_CREATED" => Some(Self::GroupCreated),
             "AUDIT_EVENT_KIND_GROUP_MEMBER_ADDED" => Some(Self::GroupMemberAdded),
             "AUDIT_EVENT_KIND_GROUP_MEMBER_REMOVED" => Some(Self::GroupMemberRemoved),
+            "AUDIT_EVENT_KIND_TOTP_REGISTERED" => Some(Self::TotpRegistered),
             _ => None,
         }
     }
@@ -1453,6 +1457,9 @@ pub struct FinishSetupResponse {
     /// Das angemeldete Konto, damit die api nicht erneut fragen muss.
     #[prost(message, optional, tag = "2")]
     pub principal: ::core::option::Option<super::super::common::v1::Principal>,
+    /// Das Konto hat ein bestätigtes TOTP.
+    #[prost(bool, tag = "3")]
+    pub has_totp: bool,
 }
 #[allow(clippy::all)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
@@ -1481,6 +1488,9 @@ pub struct FinishLoginResponse {
     /// Das angemeldete Konto, damit die api nicht erneut fragen muss.
     #[prost(message, optional, tag = "2")]
     pub principal: ::core::option::Option<super::super::common::v1::Principal>,
+    /// Das Konto hat ein bestätigtes TOTP.
+    #[prost(bool, tag = "3")]
+    pub has_totp: bool,
 }
 #[allow(clippy::all)]
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -1493,6 +1503,9 @@ pub struct ResolveSessionRequest {
 pub struct ResolveSessionResponse {
     #[prost(message, optional, tag = "1")]
     pub principal: ::core::option::Option<super::super::common::v1::Principal>,
+    /// Das Konto hat ein bestätigtes TOTP.
+    #[prost(bool, tag = "2")]
+    pub has_totp: bool,
 }
 #[allow(clippy::all)]
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -1503,6 +1516,56 @@ pub struct LogoutRequest {
 #[allow(clippy::all)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct LogoutResponse {}
+/// Mit Session-Token statt Principal: iam prüft daran auch das Alter der Anmeldung.
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct StartTotpSetupRequest {
+    #[prost(string, tag = "1")]
+    pub session_token: ::prost::alloc::string::String,
+}
+/// Geheim. Das Geheimnis erscheint nur hier, einmal als Text und einmal im QR-Code.
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct StartTotpSetupResponse {
+    /// Base32 ohne Auffüllung (RFC 4648 §6), zum Abtippen.
+    #[prost(string, tag = "1")]
+    pub secret: ::prost::alloc::string::String,
+    /// QR-Code mit der `otpauth`-Adresse: je Zeile ein Text aus `0` (hell) und `1` (dunkel),
+    /// quadratisch, ohne den hellen Rand von vier Modulen.
+    #[prost(string, repeated, tag = "2")]
+    pub qr_rows: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct FinishTotpSetupRequest {
+    #[prost(string, tag = "1")]
+    pub session_token: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub code: ::prost::alloc::string::String,
+}
+#[allow(clippy::all)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct FinishTotpSetupResponse {}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct LoginWithTotpRequest {
+    #[prost(string, tag = "1")]
+    pub user_name: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub code: ::prost::alloc::string::String,
+}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct LoginWithTotpResponse {
+    #[prost(string, tag = "1")]
+    pub session_token: ::prost::alloc::string::String,
+    /// Das angemeldete Konto, damit die api nicht erneut fragen muss.
+    #[prost(message, optional, tag = "2")]
+    pub principal: ::core::option::Option<super::super::common::v1::Principal>,
+    /// Das Konto hat ein bestätigtes TOTP.
+    #[prost(bool, tag = "3")]
+    pub has_totp: bool,
+}
 /// Generated client implementations.
 pub mod auth_service_client {
     #![allow(
@@ -1522,7 +1585,10 @@ pub mod auth_service_client {
     /// NOT_FOUND          Einrichtungslink unbekannt, abgelaufen, ersetzt oder benutzt
     /// (SETUP_LINK_INVALID)
     /// INVALID_ARGUMENT   Vorgang unbekannt oder abgelaufen, oder Prüfung gescheitert
-    /// (SETUP_REJECTED, LOGIN_REJECTED)
+    /// (SETUP_REJECTED, LOGIN_REJECTED), oder Code beim Bestätigen
+    /// von TOTP falsch (TOTP_CODE_INVALID)
+    /// FAILED_PRECONDITION Anmeldung älter als 10 Minuten (LOGIN_TOO_OLD), oder TOTP ist
+    /// schon aktiv oder kein Versuch offen (CHANGE_NOT_ALLOWED)
     /// UNAUTHENTICATED    keine gültige Session (SESSION_INVALID)
     /// DEADLINE_EXCEEDED  Zeit des Aufrufs abgelaufen
     /// UNAVAILABLE        Datenbank oder webauthn nicht erreichbar
@@ -1750,6 +1816,81 @@ pub mod auth_service_client {
                 .insert(GrpcMethod::new("flagme.iam.v1.AuthService", "Logout"));
             self.inner.unary(req, path, codec).await
         }
+        /// Neues TOTP-Geheimnis; ersetzt einen offenen Versuch, nie ein aktives TOTP.
+        pub async fn start_totp_setup(
+            &mut self,
+            request: impl tonic::IntoRequest<super::StartTotpSetupRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::StartTotpSetupResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/flagme.iam.v1.AuthService/StartTotpSetup",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("flagme.iam.v1.AuthService", "StartTotpSetup"));
+            self.inner.unary(req, path, codec).await
+        }
+        /// Aktiviert den offenen Versuch, der höchstens 15 Minuten alt ist.
+        pub async fn finish_totp_setup(
+            &mut self,
+            request: impl tonic::IntoRequest<super::FinishTotpSetupRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::FinishTotpSetupResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/flagme.iam.v1.AuthService/FinishTotpSetup",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("flagme.iam.v1.AuthService", "FinishTotpSetup"));
+            self.inner.unary(req, path, codec).await
+        }
+        /// Jede Abweisung ist LOGIN_REJECTED, auch eine wegen zu vieler Fehlversuche.
+        pub async fn login_with_totp(
+            &mut self,
+            request: impl tonic::IntoRequest<super::LoginWithTotpRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::LoginWithTotpResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/flagme.iam.v1.AuthService/LoginWithTotp",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("flagme.iam.v1.AuthService", "LoginWithTotp"));
+            self.inner.unary(req, path, codec).await
+        }
     }
 }
 /// Generated server implementations.
@@ -1807,6 +1948,30 @@ pub mod auth_service_server {
             &self,
             request: tonic::Request<super::LogoutRequest>,
         ) -> std::result::Result<tonic::Response<super::LogoutResponse>, tonic::Status>;
+        /// Neues TOTP-Geheimnis; ersetzt einen offenen Versuch, nie ein aktives TOTP.
+        async fn start_totp_setup(
+            &self,
+            request: tonic::Request<super::StartTotpSetupRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::StartTotpSetupResponse>,
+            tonic::Status,
+        >;
+        /// Aktiviert den offenen Versuch, der höchstens 15 Minuten alt ist.
+        async fn finish_totp_setup(
+            &self,
+            request: tonic::Request<super::FinishTotpSetupRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::FinishTotpSetupResponse>,
+            tonic::Status,
+        >;
+        /// Jede Abweisung ist LOGIN_REJECTED, auch eine wegen zu vieler Fehlversuche.
+        async fn login_with_totp(
+            &self,
+            request: tonic::Request<super::LoginWithTotpRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::LoginWithTotpResponse>,
+            tonic::Status,
+        >;
     }
     /// Einrichten, Anmelden und Sessions. Tokens sind 32 zufällige Byte in Base64url
     /// ohne Auffüllung; iam speichert nur ihren SHA-256.
@@ -1815,7 +1980,10 @@ pub mod auth_service_server {
     /// NOT_FOUND          Einrichtungslink unbekannt, abgelaufen, ersetzt oder benutzt
     /// (SETUP_LINK_INVALID)
     /// INVALID_ARGUMENT   Vorgang unbekannt oder abgelaufen, oder Prüfung gescheitert
-    /// (SETUP_REJECTED, LOGIN_REJECTED)
+    /// (SETUP_REJECTED, LOGIN_REJECTED), oder Code beim Bestätigen
+    /// von TOTP falsch (TOTP_CODE_INVALID)
+    /// FAILED_PRECONDITION Anmeldung älter als 10 Minuten (LOGIN_TOO_OLD), oder TOTP ist
+    /// schon aktiv oder kein Versuch offen (CHANGE_NOT_ALLOWED)
     /// UNAUTHENTICATED    keine gültige Session (SESSION_INVALID)
     /// DEADLINE_EXCEEDED  Zeit des Aufrufs abgelaufen
     /// UNAVAILABLE        Datenbank oder webauthn nicht erreichbar
@@ -2151,6 +2319,141 @@ pub mod auth_service_server {
                     let inner = self.inner.clone();
                     let fut = async move {
                         let method = LogoutSvc(inner);
+                        let codec = tonic_prost::ProstCodec::default();
+                        let mut grpc = tonic::server::Grpc::new(codec)
+                            .apply_compression_config(
+                                accept_compression_encodings,
+                                send_compression_encodings,
+                            )
+                            .apply_max_message_size_config(
+                                max_decoding_message_size,
+                                max_encoding_message_size,
+                            );
+                        let res = grpc.unary(method, req).await;
+                        Ok(res)
+                    };
+                    Box::pin(fut)
+                }
+                "/flagme.iam.v1.AuthService/StartTotpSetup" => {
+                    #[allow(non_camel_case_types)]
+                    struct StartTotpSetupSvc<T: AuthService>(pub Arc<T>);
+                    impl<
+                        T: AuthService,
+                    > tonic::server::UnaryService<super::StartTotpSetupRequest>
+                    for StartTotpSetupSvc<T> {
+                        type Response = super::StartTotpSetupResponse;
+                        type Future = BoxFuture<
+                            tonic::Response<Self::Response>,
+                            tonic::Status,
+                        >;
+                        fn call(
+                            &mut self,
+                            request: tonic::Request<super::StartTotpSetupRequest>,
+                        ) -> Self::Future {
+                            let inner = Arc::clone(&self.0);
+                            let fut = async move {
+                                <T as AuthService>::start_totp_setup(&inner, request).await
+                            };
+                            Box::pin(fut)
+                        }
+                    }
+                    let accept_compression_encodings = self.accept_compression_encodings;
+                    let send_compression_encodings = self.send_compression_encodings;
+                    let max_decoding_message_size = self.max_decoding_message_size;
+                    let max_encoding_message_size = self.max_encoding_message_size;
+                    let inner = self.inner.clone();
+                    let fut = async move {
+                        let method = StartTotpSetupSvc(inner);
+                        let codec = tonic_prost::ProstCodec::default();
+                        let mut grpc = tonic::server::Grpc::new(codec)
+                            .apply_compression_config(
+                                accept_compression_encodings,
+                                send_compression_encodings,
+                            )
+                            .apply_max_message_size_config(
+                                max_decoding_message_size,
+                                max_encoding_message_size,
+                            );
+                        let res = grpc.unary(method, req).await;
+                        Ok(res)
+                    };
+                    Box::pin(fut)
+                }
+                "/flagme.iam.v1.AuthService/FinishTotpSetup" => {
+                    #[allow(non_camel_case_types)]
+                    struct FinishTotpSetupSvc<T: AuthService>(pub Arc<T>);
+                    impl<
+                        T: AuthService,
+                    > tonic::server::UnaryService<super::FinishTotpSetupRequest>
+                    for FinishTotpSetupSvc<T> {
+                        type Response = super::FinishTotpSetupResponse;
+                        type Future = BoxFuture<
+                            tonic::Response<Self::Response>,
+                            tonic::Status,
+                        >;
+                        fn call(
+                            &mut self,
+                            request: tonic::Request<super::FinishTotpSetupRequest>,
+                        ) -> Self::Future {
+                            let inner = Arc::clone(&self.0);
+                            let fut = async move {
+                                <T as AuthService>::finish_totp_setup(&inner, request).await
+                            };
+                            Box::pin(fut)
+                        }
+                    }
+                    let accept_compression_encodings = self.accept_compression_encodings;
+                    let send_compression_encodings = self.send_compression_encodings;
+                    let max_decoding_message_size = self.max_decoding_message_size;
+                    let max_encoding_message_size = self.max_encoding_message_size;
+                    let inner = self.inner.clone();
+                    let fut = async move {
+                        let method = FinishTotpSetupSvc(inner);
+                        let codec = tonic_prost::ProstCodec::default();
+                        let mut grpc = tonic::server::Grpc::new(codec)
+                            .apply_compression_config(
+                                accept_compression_encodings,
+                                send_compression_encodings,
+                            )
+                            .apply_max_message_size_config(
+                                max_decoding_message_size,
+                                max_encoding_message_size,
+                            );
+                        let res = grpc.unary(method, req).await;
+                        Ok(res)
+                    };
+                    Box::pin(fut)
+                }
+                "/flagme.iam.v1.AuthService/LoginWithTotp" => {
+                    #[allow(non_camel_case_types)]
+                    struct LoginWithTotpSvc<T: AuthService>(pub Arc<T>);
+                    impl<
+                        T: AuthService,
+                    > tonic::server::UnaryService<super::LoginWithTotpRequest>
+                    for LoginWithTotpSvc<T> {
+                        type Response = super::LoginWithTotpResponse;
+                        type Future = BoxFuture<
+                            tonic::Response<Self::Response>,
+                            tonic::Status,
+                        >;
+                        fn call(
+                            &mut self,
+                            request: tonic::Request<super::LoginWithTotpRequest>,
+                        ) -> Self::Future {
+                            let inner = Arc::clone(&self.0);
+                            let fut = async move {
+                                <T as AuthService>::login_with_totp(&inner, request).await
+                            };
+                            Box::pin(fut)
+                        }
+                    }
+                    let accept_compression_encodings = self.accept_compression_encodings;
+                    let send_compression_encodings = self.send_compression_encodings;
+                    let max_decoding_message_size = self.max_decoding_message_size;
+                    let max_encoding_message_size = self.max_encoding_message_size;
+                    let inner = self.inner.clone();
+                    let fut = async move {
+                        let method = LoginWithTotpSvc(inner);
                         let codec = tonic_prost::ProstCodec::default();
                         let mut grpc = tonic::server::Grpc::new(codec)
                             .apply_compression_config(

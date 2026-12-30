@@ -417,7 +417,7 @@ Keine eigenen Services für public, admin/monitoring oder audit: öffentliche Ga
 
 - **Binds:** R1, R2, Sicherheits-Constraints
 - **Prevents:** Jedes Epic setzt Header, Cookies und Limits anders.
-- **Rule:** Nur TLS 1.3 an der Edge. Sessions sind serverseitig (iam) mit Cookie `Secure; HttpOnly; SameSite=Strict`; kein JWT. Eine Session endet nach 7 Tagen ohne Nutzung, spätestens nach 30 Tagen. CSRF-Token für alle zustandsändernden Requests. CSP ohne `unsafe-inline`/`unsafe-eval`, Quellen nur eigene Origin und die Kartenkachel-Quelle. Rate Limit pro Session und IP in der api. Audit-Mindestereignisse: An-/Abmeldung, Kontoänderungen, Rollen-/Gruppenänderungen, abgewiesene Aktionen mit der fehlenden Berechtigung, Veröffentlichen/Zurücknehmen, Sichtbarkeitsänderungen fremder Inhalte, endgültiges Löschen, Reindex, Änderungen der Geocoder-Konfiguration. Eine Deaktivierung (R1) wirkt spätestens nach 60 s. Deaktivieren und Sperren löschen alle Sessions und offenen Einrichtungslinks des Kontos; Anmeldung und Sperre laufen über dieselbe Sperre des Kontos, damit keine Session danach entsteht oder beim Aktivieren wieder auflebt. Ein Einrichtungslink gilt 24 Stunden und einmal, erscheint nur in der Antwort, die ihn erzeugt, und ist nur als Hash gespeichert.
+- **Rule:** Nur TLS 1.3 an der Edge. Sessions sind serverseitig (iam) mit Cookie `Secure; HttpOnly; SameSite=Strict`; kein JWT. Eine Session endet nach 7 Tagen ohne Nutzung, spätestens nach 30 Tagen. CSRF-Token für alle zustandsändernden Requests. CSP ohne `unsafe-inline`/`unsafe-eval`, Quellen nur eigene Origin und die Kartenkachel-Quelle. Rate Limit pro Session und IP in der api. Audit-Mindestereignisse: An-/Abmeldung, Kontoänderungen, Rollen-/Gruppenänderungen, abgewiesene Aktionen mit der fehlenden Berechtigung, Veröffentlichen/Zurücknehmen, Sichtbarkeitsänderungen fremder Inhalte, endgültiges Löschen, Reindex, Änderungen der Geocoder-Konfiguration. Eine Deaktivierung (R1) wirkt spätestens nach 60 s. Deaktivieren und Sperren löschen alle Sessions und offenen Einrichtungslinks des Kontos; Anmeldung und Sperre laufen über dieselbe Sperre des Kontos, damit keine Session danach entsteht oder beim Aktivieren wieder auflebt. Ein Einrichtungslink gilt 24 Stunden und einmal, erscheint nur in der Antwort, die ihn erzeugt, und ist nur als Hash gespeichert. TOTP (RFC 6238, SHA-1, sechs Stellen, 30 s, höchstens ein Zeitschritt Abweichung) ergänzt einen Passkey und ersetzt ihn nie; Einrichten verlangt eine höchstens 10 Minuten alte Anmeldung und gilt erst nach einem richtigen Code. Das Geheimnis erscheint nur in der Antwort, die es erzeugt. Jeder Code zählt je Konto einmal. Ab dem fünften Fehlversuch in Folge zählt für dieses Konto 1 Minute lang kein Code, danach je Fehlversuch doppelt so lange, höchstens 1 Stunde; die Bremse trifft nie den Passkey. Jede abgewiesene Anmeldung bekommt dieselbe Antwort. Die Einrichtung von TOTP ist ein Audit-Ereignis.
 
 ### AD-48 — Umgebungen, CI und Release-Manifest
 
@@ -521,6 +521,7 @@ Keine eigenen Services für public, admin/monitoring oder audit: öffentliche Ga
 | sqlx (`tls-native-tls`) | 0.9.1 |
 | webauthn-rs | 0.6.3 |
 | totp-rs | 6.0.0 |
+| qrcodegen | 1.8.0 |
 | chacha20poly1305 | 0.11.0 |
 | rs-vips (libvips-Binding) | 0.8.0 |
 | listenfd | 1.0.2 |

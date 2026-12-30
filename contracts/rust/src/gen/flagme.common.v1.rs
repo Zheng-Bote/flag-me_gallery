@@ -28,6 +28,10 @@ pub enum ErrorReason {
     GroupNameTaken = 9,
     /// Diese Änderung ist für dieses Konto nie oder in seinem Zustand nicht erlaubt.
     ChangeNotAllowed = 10,
+    /// Code beim Bestätigen von TOTP falsch; TOTP gilt noch nicht.
+    TotpCodeInvalid = 11,
+    /// Die Anmeldung liegt für diese Änderung zu lange zurück.
+    LoginTooOld = 12,
 }
 impl ErrorReason {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -47,6 +51,8 @@ impl ErrorReason {
             Self::UserNameTaken => "ERROR_REASON_USER_NAME_TAKEN",
             Self::GroupNameTaken => "ERROR_REASON_GROUP_NAME_TAKEN",
             Self::ChangeNotAllowed => "ERROR_REASON_CHANGE_NOT_ALLOWED",
+            Self::TotpCodeInvalid => "ERROR_REASON_TOTP_CODE_INVALID",
+            Self::LoginTooOld => "ERROR_REASON_LOGIN_TOO_OLD",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -63,6 +69,8 @@ impl ErrorReason {
             "ERROR_REASON_USER_NAME_TAKEN" => Some(Self::UserNameTaken),
             "ERROR_REASON_GROUP_NAME_TAKEN" => Some(Self::GroupNameTaken),
             "ERROR_REASON_CHANGE_NOT_ALLOWED" => Some(Self::ChangeNotAllowed),
+            "ERROR_REASON_TOTP_CODE_INVALID" => Some(Self::TotpCodeInvalid),
+            "ERROR_REASON_LOGIN_TOO_OLD" => Some(Self::LoginTooOld),
             _ => None,
         }
     }

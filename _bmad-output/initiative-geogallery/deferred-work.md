@@ -54,3 +54,15 @@
 - source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-admin-verwaltet-konten-rollen-und-gruppen-in-der-oberflache-plan.md`
   summary: Abruf der Audit-Ereignisse mit Cursor (`after_id` in `ListEventsRequest`), damit unbekannte Ereignisse bekannte nicht aufhalten.
   evidence: `ListEvents` liefert immer die 100 ältesten, und die api quittiert Unbekanntes nicht. Stehen 100 unbekannte vorn, wartet alles dahinter, bis die api aktualisiert ist. Bis dahin die api immer vor iam aktualisieren.
+
+- source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-mitglieder-richten-totp-ein-und-melden-sich-damit-an-plan.md`
+  summary: Schlüsselwechsel für `iam-key`, mit dem alten und dem neuen Schlüssel nebeneinander und neu verschlüsselten Zeilen.
+  evidence: Story 8 schließt ihn aus. `key_id` steht schon in jeder Zeile von `iam.totp`, iam kennt aber nur einen Schlüssel; ein ausgetauschter macht alle eingerichteten TOTP unbrauchbar.
+
+- source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-mitglieder-richten-totp-ein-und-melden-sich-damit-an-plan.md`
+  summary: Rate Limit je IP (Story 10) auch für `/api/v1/login/totp`.
+  evidence: Die Bremse zählt je Konto. Wer einen Benutzernamen kennt, kann dessen Anmeldung mit TOTP mit falschen Codes dauerhaft bremsen; der Passkey bleibt frei.
+
+- source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-mitglieder-richten-totp-ein-und-melden-sich-damit-an-plan.md`
+  summary: Antwortzeit abgewiesener Anmeldungen mit TOTP angleichen, zusammen mit dem Rate Limit (Story 10).
+  evidence: Nur bei aktivem, ungebremstem TOTP schreibt ein Fehlversuch in die Datenbank; das Festschreiben dauert messbar länger als bei unbekannten Namen. Aus dem Code geschlossen, nicht gemessen. Schreiben auch für unbekannte Namen gäbe Fremden einen Weg, die Datenbank zu belasten; infrage kommt eine feste Mindestdauer.
