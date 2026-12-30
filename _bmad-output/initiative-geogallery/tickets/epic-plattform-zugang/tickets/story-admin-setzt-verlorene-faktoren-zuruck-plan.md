@@ -3,7 +3,7 @@ title: 'Admin setzt verlorene Faktoren zurück'
 type: feature
 ticket: '9'
 created: '2026-12-30'
-status: built
+status: done
 baseline_revision: '1cfaa3ca4fa2f1c9a36b907f2b0564b6e8a341b1'
 route: full
 route_source: auto
