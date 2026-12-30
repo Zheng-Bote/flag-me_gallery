@@ -32,6 +32,11 @@ service AccountService {
   // Neuer Einrichtungslink; der alte gilt nicht mehr. Nur für ein aktives Konto ohne
   // Passkey, sonst CHANGE_NOT_ALLOWED. Verlangt `user.manage`.
   rpc CreateSetupLink(CreateSetupLinkRequest) returns (CreateSetupLinkResponse);
+  // Setzt verlorene Faktoren zurück: Alle Passkeys, TOTP, Sessions und der offene
+  // Einrichtungslink des Kontos enden, ein aktives Konto bekommt einen neuen Link; ganz oder
+  // gar nicht. Rolle, Status und Gruppen bleiben. CHANGE_NOT_ALLOWED beim eigenen Konto und
+  // bei einem Konto ohne Passkey. Verlangt `user.manage`.
+  rpc ResetFactors(ResetFactorsRequest) returns (ResetFactorsResponse);
   // Alle Gruppen, sortiert nach Name. Verlangt `user.read`.
   rpc ListGroups(ListGroupsRequest) returns (ListGroupsResponse);
   // Verlangt `user.manage`.
@@ -120,6 +125,18 @@ message CreateSetupLinkRequest {
 
 message CreateSetupLinkResponse {
   SetupLink setup_link = 1;
+}
+
+message ResetFactorsRequest {
+  flagme.common.v1.Principal principal = 1;
+  string account_id = 2;
+}
+
+message ResetFactorsResponse {
+  // Das Konto nach dem Zurücksetzen, ohne Passkey.
+  Account account = 1;
+  // Fehlt genau dann, wenn das Konto nicht aktiv ist: Links gelten nur für aktive Konten.
+  SetupLink setup_link = 2;
 }
 
 message ListGroupsRequest {

@@ -130,6 +130,24 @@ pub struct CreateSetupLinkResponse {
 }
 #[allow(clippy::all)]
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ResetFactorsRequest {
+    #[prost(message, optional, tag = "1")]
+    pub principal: ::core::option::Option<super::super::common::v1::Principal>,
+    #[prost(string, tag = "2")]
+    pub account_id: ::prost::alloc::string::String,
+}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ResetFactorsResponse {
+    /// Das Konto nach dem Zurücksetzen, ohne Passkey.
+    #[prost(message, optional, tag = "1")]
+    pub account: ::core::option::Option<Account>,
+    /// Fehlt genau dann, wenn das Konto nicht aktiv ist: Links gelten nur für aktive Konten.
+    #[prost(message, optional, tag = "2")]
+    pub setup_link: ::core::option::Option<SetupLink>,
+}
+#[allow(clippy::all)]
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ListGroupsRequest {
     #[prost(message, optional, tag = "1")]
     pub principal: ::core::option::Option<super::super::common::v1::Principal>,
@@ -380,6 +398,34 @@ pub mod account_service_client {
                 );
             self.inner.unary(req, path, codec).await
         }
+        /// Setzt verlorene Faktoren zurück: Alle Passkeys, TOTP, Sessions und der offene
+        /// Einrichtungslink des Kontos enden, ein aktives Konto bekommt einen neuen Link; ganz oder
+        /// gar nicht. Rolle, Status und Gruppen bleiben. CHANGE_NOT_ALLOWED beim eigenen Konto und
+        /// bei einem Konto ohne Passkey. Verlangt `user.manage`.
+        pub async fn reset_factors(
+            &mut self,
+            request: impl tonic::IntoRequest<super::ResetFactorsRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::ResetFactorsResponse>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/flagme.iam.v1.AccountService/ResetFactors",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("flagme.iam.v1.AccountService", "ResetFactors"));
+            self.inner.unary(req, path, codec).await
+        }
         /// Alle Gruppen, sortiert nach Name. Verlangt `user.read`.
         pub async fn list_groups(
             &mut self,
@@ -480,6 +526,17 @@ pub mod account_service_server {
             request: tonic::Request<super::CreateSetupLinkRequest>,
         ) -> std::result::Result<
             tonic::Response<super::CreateSetupLinkResponse>,
+            tonic::Status,
+        >;
+        /// Setzt verlorene Faktoren zurück: Alle Passkeys, TOTP, Sessions und der offene
+        /// Einrichtungslink des Kontos enden, ein aktives Konto bekommt einen neuen Link; ganz oder
+        /// gar nicht. Rolle, Status und Gruppen bleiben. CHANGE_NOT_ALLOWED beim eigenen Konto und
+        /// bei einem Konto ohne Passkey. Verlangt `user.manage`.
+        async fn reset_factors(
+            &self,
+            request: tonic::Request<super::ResetFactorsRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::ResetFactorsResponse>,
             tonic::Status,
         >;
         /// Alle Gruppen, sortiert nach Name. Verlangt `user.read`.
@@ -771,6 +828,51 @@ pub mod account_service_server {
                     };
                     Box::pin(fut)
                 }
+                "/flagme.iam.v1.AccountService/ResetFactors" => {
+                    #[allow(non_camel_case_types)]
+                    struct ResetFactorsSvc<T: AccountService>(pub Arc<T>);
+                    impl<
+                        T: AccountService,
+                    > tonic::server::UnaryService<super::ResetFactorsRequest>
+                    for ResetFactorsSvc<T> {
+                        type Response = super::ResetFactorsResponse;
+                        type Future = BoxFuture<
+                            tonic::Response<Self::Response>,
+                            tonic::Status,
+                        >;
+                        fn call(
+                            &mut self,
+                            request: tonic::Request<super::ResetFactorsRequest>,
+                        ) -> Self::Future {
+                            let inner = Arc::clone(&self.0);
+                            let fut = async move {
+                                <T as AccountService>::reset_factors(&inner, request).await
+                            };
+                            Box::pin(fut)
+                        }
+                    }
+                    let accept_compression_encodings = self.accept_compression_encodings;
+                    let send_compression_encodings = self.send_compression_encodings;
+                    let max_decoding_message_size = self.max_decoding_message_size;
+                    let max_encoding_message_size = self.max_encoding_message_size;
+                    let inner = self.inner.clone();
+                    let fut = async move {
+                        let method = ResetFactorsSvc(inner);
+                        let codec = tonic_prost::ProstCodec::default();
+                        let mut grpc = tonic::server::Grpc::new(codec)
+                            .apply_compression_config(
+                                accept_compression_encodings,
+                                send_compression_encodings,
+                            )
+                            .apply_max_message_size_config(
+                                max_decoding_message_size,
+                                max_encoding_message_size,
+                            );
+                        let res = grpc.unary(method, req).await;
+                        Ok(res)
+                    };
+                    Box::pin(fut)
+                }
                 "/flagme.iam.v1.AccountService/ListGroups" => {
                     #[allow(non_camel_case_types)]
                     struct ListGroupsSvc<T: AccountService>(pub Arc<T>);
@@ -924,7 +1026,8 @@ pub struct AuditEvent {
     #[prost(string, optional, tag = "6")]
     pub permission: ::core::option::Option<::prost::alloc::string::String>,
     /// Das betroffene Konto; nur und immer bei ACCOUNT_CREATED, SETUP_LINK_ISSUED,
-    /// ROLE_CHANGED, STATUS_CHANGED, GROUP_MEMBER_ADDED und GROUP_MEMBER_REMOVED.
+    /// ROLE_CHANGED, STATUS_CHANGED, GROUP_MEMBER_ADDED, GROUP_MEMBER_REMOVED und
+    /// FACTORS_RESET.
     #[prost(string, optional, tag = "7")]
     pub target_account_id: ::core::option::Option<::prost::alloc::string::String>,
     /// Nur und immer bei GROUP_CREATED, GROUP_MEMBER_ADDED und GROUP_MEMBER_REMOVED.
@@ -981,6 +1084,9 @@ pub enum AuditEventKind {
     GroupMemberRemoved = 12,
     /// TOTP mit einem Code bestätigt; erst ab hier gilt es für die Anmeldung.
     TotpRegistered = 13,
+    /// Alle Passkeys, TOTP und Sessions eines Kontos gelöscht. War es aktiv, folgt
+    /// SETUP_LINK_ISSUED für den neuen Link.
+    FactorsReset = 14,
 }
 impl AuditEventKind {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -1003,6 +1109,7 @@ impl AuditEventKind {
             Self::GroupMemberAdded => "AUDIT_EVENT_KIND_GROUP_MEMBER_ADDED",
             Self::GroupMemberRemoved => "AUDIT_EVENT_KIND_GROUP_MEMBER_REMOVED",
             Self::TotpRegistered => "AUDIT_EVENT_KIND_TOTP_REGISTERED",
+            Self::FactorsReset => "AUDIT_EVENT_KIND_FACTORS_RESET",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -1022,6 +1129,7 @@ impl AuditEventKind {
             "AUDIT_EVENT_KIND_GROUP_MEMBER_ADDED" => Some(Self::GroupMemberAdded),
             "AUDIT_EVENT_KIND_GROUP_MEMBER_REMOVED" => Some(Self::GroupMemberRemoved),
             "AUDIT_EVENT_KIND_TOTP_REGISTERED" => Some(Self::TotpRegistered),
+            "AUDIT_EVENT_KIND_FACTORS_RESET" => Some(Self::FactorsReset),
             _ => None,
         }
     }
