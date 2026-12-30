@@ -57,10 +57,12 @@ pub enum ApiCode {
     ChangeNotAllowed,
     TotpCodeInvalid,
     LoginTooOld,
+    CsrfTokenInvalid,
+    RateLimited,
 }
 
 impl ApiCode {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 19] = [
         Self::Ok,
         Self::ServiceDegraded,
         Self::NotFound,
@@ -78,6 +80,8 @@ impl ApiCode {
         Self::ChangeNotAllowed,
         Self::TotpCodeInvalid,
         Self::LoginTooOld,
+        Self::CsrfTokenInvalid,
+        Self::RateLimited,
     ];
 
     #[must_use]
@@ -100,6 +104,8 @@ impl ApiCode {
             Self::ChangeNotAllowed => "CHANGE_NOT_ALLOWED",
             Self::TotpCodeInvalid => "TOTP_CODE_INVALID",
             Self::LoginTooOld => "LOGIN_TOO_OLD",
+            Self::CsrfTokenInvalid => "CSRF_TOKEN_INVALID",
+            Self::RateLimited => "RATE_LIMITED",
         }
     }
 }

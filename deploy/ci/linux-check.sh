@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Belegt auf Linux, was macOS nicht zeigen kann (AD-9, AD-11, AD-23, AD-26, AD-38, AD-54).
+# Belegt auf Linux, was macOS nicht zeigen kann (AD-9, AD-11, AD-23, AD-26, AD-38, AD-47, AD-54).
 #
 # Zu jedem Schutz gibt es eine Gegenprobe mit absichtlich aufgehobenem Schutz.
 # Bleibt die Prüfung dabei grün, prüft sie nichts, und der Lauf scheitert.
@@ -40,8 +40,15 @@ sabotaged() { # <text> <funktion> [<argumente>]
   ok "Gegenprobe bemerkt: $text"
 }
 
-request() { # <methode> <pfad> [<argumente für curl>]
+send() { # <methode> <pfad> [<argumente für curl>]; genau so, ohne CSRF-Token
   curl --silent --show-error --max-time 15 --unix-socket /run/flagme/api.sock -X "$1" "${@:3}" "http://localhost$2"
+}
+# Selbst gewählt: Die api vergleicht nur Cookie und Header, und so läuft sie vorher nicht an.
+csrf="$(openssl rand -hex 32)"
+request() { # wie send, bei Änderungen mit CSRF-Token wie die Weboberfläche
+  local token=()
+  [[ "$1" == GET ]] || token=(-H "Cookie: __Host-flagme_csrf=$csrf" -H "X-CSRF-Token: $csrf")
+  send "$@" ${token[@]+"${token[@]}"}
 }
 
 healthy() { # iam prüft die Datenbank alle zwei Sekunden, daher kurz warten
@@ -357,6 +364,59 @@ locked_out() { # <token> <benutzername>; die Session gilt nicht mehr, und keine 
   [[ "$(db_admin "SELECT count(*) FROM iam.sessions s JOIN iam.accounts a ON a.id = s.account_id WHERE a.user_name = '$2'")" == 0 ]] ||
     bad "Sessions übrig"
 }
+send_other_token() { # wie request, aber der Header passt nicht zum Cookie
+  send "$@" -H "Cookie: __Host-flagme_csrf=$csrf" -H "X-CSRF-Token: $(openssl rand -hex 32)"
+}
+change_without_token() { # <token> <send|send_other_token|request>; 403, die Session läuft weiter
+  local body
+  body="$("$2" POST /api/v1/logout --dump-header "$work/headers" -H "Cookie: __Host-flagme_session=$1")"
+  answered 403 CSRF_TOKEN_INVALID "$body"
+  session_works "$1"
+}
+fetched_token_works() { # Token und Cookie von der api, wie im Browser
+  local token cookie
+  token="$(send GET /api/v1/csrf --dump-header "$work/headers" | jq -er '.data.token')"
+  cookie="$(tr -d '\r' <"$work/headers" | sed -n 's/^set-cookie: \([^;]*\);.*/\1/Ip')"
+  [[ "$cookie" == "__Host-flagme_csrf=$token" ]] || bad "Cookie passt nicht zum Token" || return 1
+  send POST /api/v1/login/start -H "Cookie: $cookie" -H "X-CSRF-Token: $token" | jq -e '.code == "OK"' >/dev/null
+}
+cookies_from_api() { # schreibt alle Set-Cookie der api nach $work/cookies
+  send GET /api/v1/csrf --dump-header "$work/set-csrf" >/dev/null
+  request POST /api/v1/logout --dump-header "$work/set-session" >/dev/null
+  cat "$work/set-csrf" "$work/set-session" | tr -d '\r' | sed -n 's/^set-cookie: //Ip' >"$work/cookies"
+}
+cookie_protected() { # <name> <datei>; genau ein solches Cookie, mit allen drei Merkmalen
+  local cookie part
+  cookie="$(grep "^$1=" "$2")" || bad "Cookie $1 fehlt" || return 1
+  [[ "$(grep -c . <<<"$cookie")" == 1 ]] || bad "Cookie $1 mehrfach" || return 1
+  for part in Secure HttpOnly SameSite=Strict; do
+    [[ "; $cookie;" == *"; $part;"* ]] || bad "$1 ohne $part" || return 1
+  done
+}
+burst() { # <anzahl> <pfad> <X-Forwarded-For> [<argumente für curl>]; alles über eine Verbindung
+  # Je Anfrage eine Zeile: Status, X-Request-ID, Retry-After. Die Inhalte liegen in $work/burst.
+  mkdir -p "$work/burst"
+  curl --silent --show-error --max-time 60 --unix-socket /run/flagme/api.sock --output "$work/burst/#1" \
+    --write-out '%{http_code} %header{x-request-id} %header{retry-after}\n' \
+    -H "X-Forwarded-For: $3" "${@:4}" "http://localhost$2?[1-$1]"
+}
+limited_after() { # <erlaubt> <pfad> <X-Forwarded-For> <X-Forwarded-For> [<argumente für curl>]
+  # Zweimal das ganze Kontingent: Das erste Mal kommt durch, beim zweiten Mal folgt 429.
+  local lines line number status id seconds
+  lines="$(burst "$1" "$2" "$3" "${@:5}")"
+  if grep -q '^429 ' <<<"$lines"; then bad "zu früh abgewiesen"; return 1; fi
+  lines="$(burst "$1" "$2" "$4" "${@:5}")"
+  line="$(grep -n -m 1 '^429 ' <<<"$lines")" || bad "kein 429" || return 1
+  number="${line%%:*}"
+  read -r status id seconds <<<"${line#*:}"
+  [[ "$seconds" =~ ^[1-9][0-9]*$ ]] || bad "Retry-After: '$seconds'" || return 1
+  jq -e --argjson status "$status" --arg id "$id" \
+    '.status == $status and .code == "RATE_LIMITED" and .id == $id and .data == null' "$work/burst/$number" >/dev/null ||
+    bad "Antwort: $(cat "$work/burst/$number")"
+}
+served() { # <X-Forwarded-For>
+  send GET /api/v1/csrf -H "X-Forwarded-For: $1" | jq -e '.code == "OK"' >/dev/null
+}
 swap_roles() { # Admin und Viewer tauschen, ihre Sessions laufen weiter
   db_admin "UPDATE iam.accounts SET role = CASE role WHEN 'admin' THEN 'viewer' ELSE 'admin' END WHERE user_name IN ('ci-admin', 'ci-viewer')"
 }
@@ -560,6 +620,39 @@ sabotaged "dieselbe Sperre noch einmal ist keine Änderung" status_changed "$adm
 expect "der Admin aktiviert ihn wieder" status_changed "$admin" ci-editor active
 expect "die alte Session lebt nicht wieder auf" locked_out "$editor" ci-editor
 expect "der Admin selbst bleibt angemeldet" session_works "$admin"
+
+echo "== CSRF-Token und Cookies"
+expect "Änderung ohne Token wird abgewiesen, die Session läuft weiter" change_without_token "$admin" send
+expect "Änderung mit einem anderen Token als im Cookie ebenso" change_without_token "$admin" send_other_token
+admin_copy="$(new_session ci-admin)"
+sabotaged "dieselbe Änderung mit Token" change_without_token "$admin_copy" request
+expect "ein Token von der api gilt" fetched_token_works
+expect "die api setzt ihre Cookies" cookies_from_api
+for name in __Host-flagme_csrf __Host-flagme_session; do
+  expect "$name trägt Secure, HttpOnly und SameSite=Strict" cookie_protected "$name" "$work/cookies"
+  for part in Secure HttpOnly SameSite=Strict; do
+    sed "/^$name=/s/; $part//" "$work/cookies" >"$work/cookies-weak"
+    sabotaged "$name ohne $part" cookie_protected "$name" "$work/cookies-weak"
+  done
+done
+
+echo "== Rate Limit"
+# Adressen aus den Bereichen für Beispiele, jede nur in einer Prüfung.
+expect "ein Schwall von einer Adresse endet mit 429" limited_after 200 /api/v1/csrf 192.0.2.1 192.0.2.1
+expect "eine andere Adresse wird normal bedient" served 192.0.2.2
+sabotaged "derselbe Schwall, verteilt auf zwei Adressen" limited_after 200 /api/v1/csrf 192.0.2.3 192.0.2.4
+expect "eine erfundene Adresse davor ändert nichts" limited_after 200 /api/v1/csrf "198.51.100.1, 192.0.2.5" "198.51.100.2, 192.0.2.5"
+expect "Adressen im selben IPv6-Netz zählen zusammen" limited_after 200 /api/v1/csrf 2001:db8:0:1::1 2001:db8:0:1::2
+sabotaged "zwei IPv6-Netze" limited_after 200 /api/v1/csrf 2001:db8:0:2::1 2001:db8:0:3::1
+flood="$(new_session ci-viewer)" other="$(new_session ci-viewer)"
+expect "eine Session wird auch über zwei Adressen begrenzt" limited_after 100 /api/v1/csrf 192.0.2.6 192.0.2.7 -H "Cookie: __Host-flagme_session=$flood"
+expect "eine andere Session desselben Kontos läuft weiter" session_works "$other"
+sabotaged "derselbe Schwall ohne Session" limited_after 100 /api/v1/csrf 192.0.2.11 192.0.2.12
+# Ohne Inhalt antwortet login/finish mit 400, bevor iam gefragt würde.
+login=(-X POST -H "Cookie: __Host-flagme_csrf=$csrf" -H "X-CSRF-Token: $csrf")
+expect "Anmelden ist je Adresse enger begrenzt" limited_after 30 /api/v1/login/finish 192.0.2.8 192.0.2.8 "${login[@]}"
+sabotaged "Anmelden, verteilt auf zwei Adressen" limited_after 30 /api/v1/login/finish 192.0.2.9 192.0.2.10 "${login[@]}"
+expect "alles andere geht von dort weiter" served 192.0.2.8
 
 echo "== Datenbank"
 for db in flagme flagme_test; do expect "$db lehnt unverschlüsselte Verbindungen ab" unencrypted_refused "$db"; done
