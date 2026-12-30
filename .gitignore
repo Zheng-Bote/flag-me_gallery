@@ -21,3 +21,4 @@ next.txt
 /web/
 /.dev/
 target/
+.sbom/
