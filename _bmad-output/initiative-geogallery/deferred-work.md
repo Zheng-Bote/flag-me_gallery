@@ -46,6 +46,7 @@
 - source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-rollen-bestimmen-was-ein-konto-tun-darf-plan.md`
   summary: Rate Limit (Story 10) auch für abgewiesene Aktionen, damit ein angemeldetes Konto das Audit-Log nicht beliebig füllen kann.
   evidence: Jede Ablehnung ist ein eigener Eintrag, und Einträge bleiben vorerst unbegrenzt.
+  status: erledigt mit Story 10 (`flagme-api` 0.9.0)
 
 - source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-admin-verwaltet-konten-rollen-und-gruppen-in-der-oberflache-plan.md`
   summary: Gruppen umbenennen und löschen sowie Benutzer- und Anzeigenamen ändern.
@@ -62,11 +63,17 @@
 - source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-mitglieder-richten-totp-ein-und-melden-sich-damit-an-plan.md`
   summary: Rate Limit je IP (Story 10) auch für `/api/v1/login/totp`.
   evidence: Die Bremse zählt je Konto. Wer einen Benutzernamen kennt, kann dessen Anmeldung mit TOTP mit falschen Codes dauerhaft bremsen; der Passkey bleibt frei.
+  status: erledigt mit Story 10 (`flagme-api` 0.9.0); je IP höchstens 30 Schritte pro Minute. Die Bremse je Konto lässt sich damit weiter auslösen, nur langsamer.
 
 - source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-mitglieder-richten-totp-ein-und-melden-sich-damit-an-plan.md`
   summary: Antwortzeit abgewiesener Anmeldungen mit TOTP angleichen, zusammen mit dem Rate Limit (Story 10).
   evidence: Nur bei aktivem, ungebremstem TOTP schreibt ein Fehlversuch in die Datenbank; das Festschreiben dauert messbar länger als bei unbekannten Namen. Aus dem Code geschlossen, nicht gemessen. Schreiben auch für unbekannte Namen gäbe Fremden einen Weg, die Datenbank zu belasten; infrage kommt eine feste Mindestdauer.
+  status: erledigt mit Story 10 (`flagme-api` 0.9.0), mindestens 500 ms
 
 - source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-admin-setzt-verlorene-faktoren-zuruck-plan.md`
   summary: Weg für den Fall, dass der einzige Admin alle Faktoren verliert.
   evidence: Eigene Faktoren setzt niemand zurück, und der Bootstrap stellt keinen Link aus, solange iam den alten Passkey kennt. Heute hilft nur ein Eingriff in der Datenbank oder vorher ein zweiter Admin.
+
+- source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-api-setzt-csrf-schutz-und-rate-limit-durch-plan.md`
+  summary: H2O muss die Adresse des Clients an `X-Forwarded-For` anhängen, und ein Test muss das am laufenden H2O belegen (Story 13).
+  evidence: Die api zählt nur den letzten Eintrag. Fehlt er, teilen alle Clients ein Kontingent, und einer kann alle aussperren; reicht H2O nur den Wert des Clients durch, wählt jeder seine Adresse selbst. Dass H2O von sich aus anhängt, ist in der Doku nicht nachgeprüft.
