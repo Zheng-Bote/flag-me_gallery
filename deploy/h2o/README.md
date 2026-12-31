@@ -2,6 +2,8 @@
 
 Die Dateien hier gehören zum Host der Galerie auf dem H2O des Servers. Es leitet alles an die api weiter. Ist sie nicht erreichbar, kommt für jede Adresse `maintenance.html` mit Status 503. Fehlerantworten der api gehen unverändert durch, andere Hosts bleiben unberührt.
 
+Soll H2O in einem Container laufen, ersetzt [`podman/README.md`](podman/README.md) die Schritte 1 bis 4.
+
 ## 1. H2O bauen
 
 H2O hat keine Releases. Nötig ist `master` ab Commit `52a34761` (Korrekturen vom 2026-12-08) mit mruby. Zum Bauen braucht es CMake, `pkg-config`, einen C-Compiler, `bison`, `ruby`, zlib und OpenSSL 3; mit OpenSSL 4 scheitert der Bau.

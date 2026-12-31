@@ -1,0 +1,16 @@
+# Nur für einen Server ohne vorhandene H2O-Konfiguration. Nach /etc/h2o/h2o.conf.
+user: h2o
+hosts:
+  "galerie.example.org:80":
+    listen: 80
+    paths:
+      "/":
+        redirect: https://galerie.example.org/
+  "galerie.example.org:443":
+    listen:
+      port: 443
+      ssl:
+        minimum-version: TLSv1.3
+        certificate-file: /etc/letsencrypt/live/galerie.example.org/fullchain.pem
+        key-file: /etc/letsencrypt/live/galerie.example.org/privkey.pem
+    <<: !file /etc/h2o/flagme/flagme.yaml

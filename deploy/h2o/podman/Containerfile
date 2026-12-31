@@ -1,0 +1,34 @@
+# H2O mit mruby für den Server. Anleitung: README.md in diesem Ordner.
+# Kontext ist deploy/h2o, damit die Stufe "check" die Konfiguration mitprüft.
+FROM docker.io/library/debian:trixie-slim AS build
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      bison build-essential ca-certificates cmake git libbrotli-dev libssl-dev pkg-config rake ruby zlib1g-dev
+# H2O hat keine Releases; master ab diesem Commit ist nötig.
+ARG H2O_COMMIT=52a347613224200d184b8272815bc5fa8cdd5878
+WORKDIR /src
+RUN git init -q . \
+ && git fetch -q --depth 1 https://github.com/h2o/h2o.git "$H2O_COMMIT" \
+ && git checkout -q FETCH_HEAD
+RUN cmake -S . -B build -DWITH_MRUBY=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/opt/h2o \
+ && cmake --build build -j"$(nproc)" \
+ && cmake --install build
+
+FROM docker.io/library/debian:trixie-slim AS runtime
+# perl startet und lädt H2O neu (start_server), openssl holt OCSP-Antworten.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates libbrotli1 libssl3t64 openssl perl zlib1g \
+ && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /etc/h2o /run/flagme /var/log/h2o
+COPY --from=build /opt/h2o /opt/h2o
+RUN /opt/h2o/bin/h2o --version | grep -q "mruby: YES"
+
+# Prüft Konfiguration und Wartungsseite mit genau diesem Programm.
+FROM runtime AS check
+RUN apt-get update && apt-get install -y --no-install-recommends curl python3
+COPY . /check
+USER nobody
+RUN bash /check/check.sh /opt/h2o/bin/h2o
+
+FROM runtime
+ENTRYPOINT ["/opt/h2o/bin/h2o"]
+CMD ["-m", "master", "-c", "/etc/h2o/h2o.conf"]
