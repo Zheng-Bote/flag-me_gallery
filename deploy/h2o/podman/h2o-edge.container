@@ -1,0 +1,42 @@
+# Nach /etc/containers/systemd/. Podman erzeugt daraus h2o-edge.service.
+# Der Name ist nicht h2o.container: Eine vorhandene h2o.service hätte sonst Vorrang.
+[Unit]
+Description=H2O im Container
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+Image=localhost/flagme-h2o:52a34761
+Pull=never
+ContainerName=h2o
+# Echte Client-Adressen (IPv4 und IPv6) und Dienste auf 127.0.0.1 bleiben erreichbar.
+Network=host
+LogDriver=journald
+
+Volume=/etc/h2o:/etc/h2o:ro
+Volume=/run/flagme:/run/flagme:ro
+Volume=h2o-log.volume:/var/log/h2o
+# H2O legt root ab und übernimmt dabei die Gruppen seines Benutzers nur aus diesen Dateien.
+Volume=/etc/passwd:/etc/passwd:ro
+Volume=/etc/group:/etc/group:ro
+# Zertifikate und Ordner mit statischen Dateien ergänzen, unter demselben Pfad wie auf dem Host:
+#Volume=/etc/letsencrypt:/etc/letsencrypt:ro
+#Volume=/var/www:/var/www:ro
+
+ReadOnly=true
+NoNewPrivileges=true
+# Ports unter 1024, Ablegen von root, Schlüsselprozess, Signale an die Worker.
+DropCapability=all
+AddCapability=NET_BIND_SERVICE SETUID SETGID CHOWN KILL
+# SELinux verbietet dem Container sonst den Socket der api.
+SecurityLabelDisable=true
+
+[Service]
+Restart=always
+RestartSec=5
+# Scheitert der Test, bleibt die laufende Konfiguration in Betrieb.
+ExecReload=/usr/bin/podman exec h2o /opt/h2o/bin/h2o -m test -c /etc/h2o/h2o.conf
+ExecReload=/usr/bin/podman kill --signal HUP h2o
+
+[Install]
+WantedBy=multi-user.target
