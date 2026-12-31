@@ -76,4 +76,16 @@
 
 - source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-api-setzt-csrf-schutz-und-rate-limit-durch-plan.md`
   summary: H2O muss die Adresse des Clients an `X-Forwarded-For` anhängen, und ein Test muss das am laufenden H2O belegen (Story 13).
-  evidence: Die api zählt nur den letzten Eintrag. Fehlt er, teilen alle Clients ein Kontingent, und einer kann alle aussperren; reicht H2O nur den Wert des Clients durch, wählt jeder seine Adresse selbst. Dass H2O von sich aus anhängt, ist in der Doku nicht nachgeprüft.
+  evidence: Die api zählt nur den letzten Eintrag. Fehlt er, teilen alle Clients ein Kontingent, und einer kann alle aussperren; reicht H2O nur den Wert des Clients durch, wählt jeder seine Adresse selbst. Dass H2O von sich aus anhängt, ist in der Doku nicht nachgeprüft. Nachtrag Story 11: H2O 52a34761 hängt die Adresse an; `deploy/h2o/check.sh` belegt es mit einer Ersatz-api. Offen bleibt der Beleg am H2O des Servers.
+
+- source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-h2o-zeigt-bei-ausfall-der-api-die-wartungsseite-plan.md`
+  summary: Die Wartungsseite muss auch die Adressen abdecken, die H2O ohne die api ausliefert, sobald es den Angular-Build selbst bereitstellt (Story 13).
+  evidence: R7 verlangt sie für jede Adresse. `deploy/h2o/maintenance.rb` erkennt den Ausfall nur an der 502 des Proxys; statische Dateien lösen keine aus. Die CSP der Anwendung darf die eigene CSP der Seite nicht ersetzen.
+
+- source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-h2o-zeigt-bei-ausfall-der-api-die-wartungsseite-plan.md`
+  summary: `deploy/h2o/check.sh` in der CI mit dem H2O aus dem Container ausführen (Story 13).
+  evidence: Die CI baut kein H2O; das Skript läuft bis dahin nur von Hand, und eine kaputte Konfiguration fiele nicht auf.
+
+- source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-h2o-zeigt-bei-ausfall-der-api-die-wartungsseite-plan.md`
+  summary: Uploads (epic-import-pipeline) brauchen in `deploy/h2o/flagme.yaml` einen eigenen Pfad ohne den mruby-Handler.
+  evidence: AD-46 verlangt Uploads als Stream. `H2O.next` liest den ganzen Inhalt in den Speicher, darum weist der Handler mehr als 1 MiB ab. Die Wartungsseite braucht dort einen anderen Weg.

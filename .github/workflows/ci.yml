@@ -35,7 +35,7 @@ jobs:
         with:
           workspaces: contracts/rust
       - run: deploy/ci/contracts.sh
-      - run: shellcheck deploy/ci/*.sh deploy/dev/flagme
+      - run: shellcheck deploy/ci/*.sh deploy/h2o/*.sh deploy/dev/flagme
 
   rust:
     uses: ./.github/workflows/rust.yml
