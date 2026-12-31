@@ -1,0 +1,6 @@
+# Inhalt des Host-Eintrags der Galerie. Hostname, Port und Zertifikat stehen in
+# der Konfiguration des Servers, siehe README.md.
+paths:
+  "/":
+    - mruby.handler-file: /etc/h2o/flagme/maintenance.rb
+    - proxy.reverse.url: "http://[unix:/run/flagme/api.sock]/"

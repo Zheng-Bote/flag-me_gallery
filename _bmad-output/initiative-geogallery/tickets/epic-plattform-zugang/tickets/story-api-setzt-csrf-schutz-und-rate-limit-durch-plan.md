@@ -3,7 +3,7 @@ title: 'api setzt CSRF-Schutz und Rate Limit durch'
 type: feature
 ticket: '10'
 created: '2026-12-30'
-status: built
+status: done
 baseline_revision: 'fe702fc3c9ebd3865c406b159d99ecd1ed16b800'
 route: full
 route_source: auto
