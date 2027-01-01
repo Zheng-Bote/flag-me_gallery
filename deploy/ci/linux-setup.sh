@@ -13,8 +13,12 @@ umask 077
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-echo "== PostgreSQL mit TLS"
-data=/etc/postgresql/18/main
+echo "== PostgreSQL 19 mit TLS"
+# Der Runner bringt 18 mit; ohne dessen Cluster bekommt 19 den Port 5432.
+pg_dropcluster --stop 18 main
+/usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+apt-get install -y -qq postgresql-19 >/dev/null
+data=/etc/postgresql/19/main
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 -subj "/CN=FlagMe CI CA" \
   -keyout "$work/ca.key" -out "$work/ca.crt" 2>/dev/null
 openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=localhost" \
@@ -26,6 +30,7 @@ install -o postgres -g postgres -m 0600 "$work/server.key" "$data/flagme.key"
 install -o postgres -g postgres -m 0644 "$work/server.crt" "$data/flagme.crt"
 cat >"$data/conf.d/flagme.conf" <<CONF
 listen_addresses = 'localhost'
+port = 5432
 ssl = on
 ssl_cert_file = '$data/flagme.crt'
 ssl_key_file = '$data/flagme.key'
@@ -37,7 +42,7 @@ local      all                 postgres       peer
 hostnossl  flagme,flagme_test  all       all  reject
 host       all                 all       all  scram-sha-256
 CONF
-systemctl restart postgresql@18-main.service
+systemctl restart postgresql@19-main.service
 
 for db in flagme flagme_test; do
   (cd / && sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -v db="$db" -v keep_passwords=1 -f -) <"$root/deploy/postgres/setup.sql"

@@ -1,0 +1,45 @@
+# Nach /etc/containers/systemd/. Podman erzeugt daraus flagme-postgres.service.
+# Der Name ist nicht postgresql.container: So heißt schon der Dienst eines PostgreSQL auf dem Host.
+[Unit]
+Description=PostgreSQL für FlagMe im Container
+Wants=network-online.target
+After=network-online.target
+# Ein falscher Datenordner soll auffallen, statt endlos neu zu starten.
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Container]
+Image=localhost/flagme-postgres:19.0
+Pull=never
+ContainerName=postgresql
+LogDriver=journald
+# Alle Adressen des Servers; für eine einzelne: PublishPort=192.0.2.5:5433:5432
+PublishPort=5433:5432
+
+# Der Ordner über PGDATA: Jede Hauptversion hat darin ihren eigenen.
+Volume=postgres-data.volume:/var/lib/postgresql
+Secret=postgres-superuser,uid=999,gid=999,mode=0400
+Secret=postgres-tls-cert,uid=999,gid=999,mode=0400
+Secret=postgres-tls-key,uid=999,gid=999,mode=0400
+Environment=POSTGRES_PASSWORD_FILE=/run/secrets/postgres-superuser
+
+ReadOnly=true
+Tmpfs=/run/postgresql:rw,size=1m,mode=1777
+ShmSize=256m
+# Kein NoNewPrivileges: Damit hängt auf Ubuntu 26.04 jede Anmeldung am Unix-Socket.
+DropCapability=all
+
+# Über TCP, denn beim ersten Start lauscht ein vorläufiger Server nur am Socket.
+HealthCmd=pg_isready -q -h 127.0.0.1
+HealthInterval=30s
+HealthStartPeriod=60s
+# PostgreSQL schreibt beim Beenden alles auf die Platte; nicht vorher abbrechen.
+PodmanArgs=--stop-timeout=120
+
+[Service]
+Restart=always
+RestartSec=5
+TimeoutStopSec=150
+
+[Install]
+WantedBy=multi-user.target

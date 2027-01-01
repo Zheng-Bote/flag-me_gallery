@@ -1,0 +1,22 @@
+# PostgreSQL 19 mit PostGIS und PGroonga. Anleitung: README.md in diesem Ordner.
+# Kontext ist deploy/postgres, damit setup.sql im Image liegt.
+FROM docker.io/library/postgres:19.0-trixie@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
+COPY podman/groonga-archive-keyring.asc /usr/local/share/keyrings/groonga.asc
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && echo "deb [signed-by=/usr/local/share/keyrings/groonga.asc] https://packages.groonga.org/debian/ trixie main" \
+      >/etc/apt/sources.list.d/groonga.list \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends postgresql-19-postgis-3 postgresql-19-pgdg-pgroonga \
+ && rm -rf /var/lib/apt/lists/*
+# Ersetzt NoNewPrivileges, siehe flagme-postgres.container: Niemand kann root werden.
+RUN find / -xdev -type f -perm /6000 -exec chmod a-s {} +
+COPY podman/pg_hba.conf /etc/flagme-postgres/pg_hba.conf
+COPY setup.sql podman/rowcounts.sql /usr/local/share/flagme/
+USER postgres
+# Auf der Kommandozeile, damit kein ALTER SYSTEM den Schutz abschaltet.
+CMD ["postgres", \
+     "-c", "hba_file=/etc/flagme-postgres/pg_hba.conf", \
+     "-c", "ssl=on", \
+     "-c", "ssl_cert_file=/run/secrets/postgres-tls-cert", \
+     "-c", "ssl_key_file=/run/secrets/postgres-tls-key"]

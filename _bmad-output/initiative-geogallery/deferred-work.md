@@ -89,3 +89,7 @@
 - source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-h2o-zeigt-bei-ausfall-der-api-die-wartungsseite-plan.md`
   summary: Uploads (epic-import-pipeline) brauchen in `deploy/h2o/flagme.yaml` einen eigenen Pfad ohne den mruby-Handler.
   evidence: AD-46 verlangt Uploads als Stream. `H2O.next` liest den ganzen Inhalt in den Speicher, darum weist der Handler mehr als 1 MiB ab. Die Wartungsseite braucht dort einen anderen Weg.
+
+- source_plan: `_bmad-output/initiative-geogallery/tickets/epic-plattform-zugang/tickets/story-postgresql-19-mit-postgis-lauft-auf-dem-server-in-podman-plan.md`
+  summary: Beim Servertest von H2O (Story 11) prüfen, ob `NoNewPrivileges=true` in `deploy/h2o/podman/h2o-edge.container` die Verbindung zum Socket der api oder den Schlüsselprozess blockiert.
+  evidence: PostgreSQL hing mit derselben Option auf Ubuntu 26.04 an jeder Verbindung über einen Unix-Socket. H2O nutzt ebenfalls Unix-Sockets, lief in Podman aber noch nie.
