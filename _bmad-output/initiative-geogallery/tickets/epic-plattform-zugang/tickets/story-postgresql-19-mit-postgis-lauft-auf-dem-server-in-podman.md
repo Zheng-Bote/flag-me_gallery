@@ -71,4 +71,4 @@ Die Datenbank läuft als Container `postgresql` auf dem Server, mit PostgreSQL 1
 - Decision: 2027-01-01, Nutzer — Die Datenbank bleibt im lokalen Netz vom Mac aus erreichbar, weil dort entwickelt wird.
 - Open question: Prozessorarchitektur des Servers; die Anleitung baut das Image auf dem Server selbst, die CI prüft amd64.
 - Prüfung über die Kriterien hinaus (Risiko hoch): vor dem Umstellen die Zeilenzahl jeder Tabelle in alter und neuer Datenbank vergleichen.
-- Schritte der Person: Podman installieren, Image bauen, Secrets und Zertifikat anlegen, Daten umziehen, abnehmen. Die CI der Service-Repos nutzt PostgreSQL 19 erst, wenn das Tag `ci-v1` verschoben ist; das braucht eine Freigabe.
+- Schritte der Person: Podman installieren, Image bauen, Secrets und Zertifikat anlegen, Daten umziehen, abnehmen. Die CI der Service-Repos nutzt PostgreSQL 19 nach dem Mergen von selbst; `ci-v1` bleibt.

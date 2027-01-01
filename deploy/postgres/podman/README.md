@@ -39,14 +39,17 @@ Das Passwort des Superusers verlangt nur der erste Start. Du brauchst es nie.
 ```sh
 sudo install -d /etc/containers/systemd
 sudo install -m 0644 deploy/postgres/podman/flagme-postgres.container deploy/postgres/podman/postgres-data.volume /etc/containers/systemd/
+```
+
+Der Port ist sonst auf allen Adressen des Servers offen, und Podman öffnet ihn an einer Firewall wie `ufw` vorbei. Deshalb vor dem Start in `/etc/containers/systemd/flagme-postgres.container` die Adresse im lokalen Netz eintragen, zum Beispiel `PublishPort=192.0.2.5:5433:5432`. Hängt der Server nur im lokalen Netz, kann die Zeile bleiben.
+
+```sh
 sudo systemctl daemon-reload
 sudo systemctl start flagme-postgres
 sudo podman exec postgresql pg_isready -h 127.0.0.1
 ```
 
 Die letzte Zeile muss `accepting connections` melden; beim ersten Start dauert das einige Sekunden. `systemctl enable` ist nicht nötig.
-
-Der Port ist auf allen Adressen des Servers offen, und Podman öffnet ihn an einer Firewall wie `ufw` vorbei. Hängt der Server an mehreren Netzen, in `/etc/containers/systemd/flagme-postgres.container` die Adresse im lokalen Netz vor den Port setzen.
 
 ## 5. Datenbank und Rollen anlegen
 
@@ -62,26 +65,27 @@ Der erste Befehl fragt nach vier Passwörtern. Gibst du die bisherigen ein, muss
 Nur, wenn es schon eine Datenbank `flagme` gibt.
 
 1. Auf dem Mac die Services beenden. Bis Schritt 7 darf niemand in die alte Datenbank schreiben.
-2. Sichern. Die Datei enthält Kontodaten, `umask` hält sie privat:
+2. Sichern, mit einem der beiden `pg_dump`. Die Datei enthält Kontodaten und gehört nicht ins Repo:
 
    ```sh
    umask 077
-   sudo -u postgres pg_dump -Fc flagme > flagme.dump                 # PostgreSQL direkt auf dem Server
-   docker exec <container> pg_dump -U <admin> -Fc flagme > flagme.dump    # PostgreSQL in Docker
+   mkdir -p ~/flagme-backup
+   sudo -u postgres pg_dump -Fc flagme > ~/flagme-backup/umzug.dump                 # PostgreSQL direkt auf dem Server
+   docker exec <container> pg_dump -U <admin> -Fc flagme > ~/flagme-backup/umzug.dump    # PostgreSQL in Docker
    ```
 
 3. Einspielen. Der Befehl ersetzt den Inhalt von `flagme` im Container ganz oder gar nicht:
 
    ```sh
-   sudo podman exec -i postgresql pg_restore -d flagme --clean --if-exists --single-transaction --exit-on-error < flagme.dump
+   sudo podman exec -i postgresql pg_restore -d flagme --clean --if-exists --single-transaction --exit-on-error < ~/flagme-backup/umzug.dump
    ```
 
 4. Zeilen vergleichen. `diff` darf nichts ausgeben:
 
    ```sh
-   sudo -u postgres psql -X -A -t -d flagme -f - < deploy/postgres/podman/rowcounts.sql > vorher.txt
-   sudo podman exec postgresql psql -X -A -t -d flagme -f /usr/local/share/flagme/rowcounts.sql > nachher.txt
-   diff vorher.txt nachher.txt
+   sudo -u postgres psql -X -A -t -d flagme -f - < deploy/postgres/podman/rowcounts.sql > ~/flagme-backup/vorher.txt
+   sudo podman exec postgresql psql -X -A -t -d flagme -f /usr/local/share/flagme/rowcounts.sql > ~/flagme-backup/nachher.txt
+   diff ~/flagme-backup/vorher.txt ~/flagme-backup/nachher.txt
    ```
 
    Bei PostgreSQL in Docker beginnt die erste Zeile mit `docker exec -i <container> psql -U <admin>`.
@@ -100,14 +104,14 @@ deploy/dev/flagme start
 
 `setup` schreibt alle Einstellungen neu, die Schlüssel in `.dev/` bleiben. Ohne `iam-totp.key` wären die umgezogenen TOTP-Geheimnisse wertlos.
 
-**Zurück zur alten Datenbank:** `deploy/dev/flagme setup` mit dem alten Port und der alten CA aufrufen. Das geht, solange die alte Datenbank unverändert besteht; was seit dem Umstellen dazukam, fehlt dort.
+**Zurück zur alten Datenbank:** Die Services beenden, `deploy/dev/flagme setup` mit dem alten Host, dem alten Port und der alten CA aufrufen und `deploy/dev/flagme start`. Hast du in Schritt 5 neue Passwörter vergeben, dabei die alten wieder eingeben. Das geht, solange die alte Datenbank unverändert besteht; was seit dem Umstellen dazukam, fehlt dort.
 
 ## 8. Abnehmen
 
 1. Mit dem bisherigen Passkey anmelden. Konten, Rollen und Gruppen in der Verwaltung durchsehen.
 2. Auf dem Mac `deploy/dev/flagme test-db` ausführen.
 3. Den Server neu starten und Schritt 1 wiederholen.
-4. `flagme.dump` löschen. Die alte Datenbank erst entfernen, wenn du den Rückweg nicht mehr brauchst.
+4. `~/flagme-backup/umzug.dump` löschen. Die alte Datenbank erst entfernen, wenn du den Rückweg nicht mehr brauchst.
 
 ## Betrieb
 
@@ -115,7 +119,8 @@ Ein automatisches Backup gibt es noch nicht. Bis dahin von Hand sichern:
 
 ```sh
 umask 077
-sudo podman exec postgresql pg_dump -Fc flagme > flagme-$(date +%F).dump
+mkdir -p ~/flagme-backup
+sudo podman exec postgresql pg_dump -Fc flagme > ~/flagme-backup/flagme-$(date +%F-%H%M%S).dump
 ```
 
 | Aufgabe | Befehl |
@@ -136,7 +141,7 @@ sudo podman secret create postgres-tls-key server.key
 sudo systemctl restart flagme-postgres
 ```
 
-**Aktualisieren innerhalb von 19:** In `Containerfile` das Tag und den Digest der ersten Zeile auf die neue Version setzen, vorher sichern, dann:
+**Aktualisieren innerhalb von 19:** In der Zeile `FROM` von `Containerfile` Tag und Digest auf die neue Version setzen, vorher sichern, dann:
 
 ```sh
 sudo podman build --no-cache -t localhost/flagme-postgres:<version> -f deploy/postgres/podman/Containerfile deploy/postgres

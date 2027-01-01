@@ -84,10 +84,16 @@ SQL
   [[ "$(admin -d scratch -c "SET enable_seqscan = off; SELECT count(*) FROM texts WHERE body &@~ '夜景'")" == 1 ]] &&
   grep -q "Index" <<<"$(admin -d scratch -c "SET enable_seqscan = off; EXPLAIN SELECT * FROM texts WHERE body &@~ '夜景'")"
 }
+at_least() { [[ -n "$2" && "$(printf '%s\n' "$1" "$2" | sort -V | head -n 1)" == "$1" ]]; } # <mindestens> <version>
+versions() { # Stack der Architektur
+  at_least 3.7.1 "$(admin -d scratch -c "SELECT postgis_lib_version()")" &&
+  at_least 4.1.1 "$(admin -d scratch -c "SELECT extversion FROM pg_extension WHERE extname = 'pgroonga'")"
+}
 admin -c "CREATE DATABASE scratch"
 expect "PostgreSQL 19" major
 expect "PostGIS 3.7 rechnet" postgis
 expect "PGroonga findet über den Index" pgroonga
+expect "PostGIS ab 3.7.1, PGroonga ab 4.1.1" versions
 admin -c "DROP DATABASE scratch"
 
 echo "== Zugriff"
@@ -108,10 +114,18 @@ expect "Superuser aus dem Netz abgelehnt" refused "rejects connection" \
 expect "andere Datenbank abgelehnt" refused "no pg_hba.conf entry" \
   client iam_app postgres "$work/iam_app" "$verified" "SELECT 1"
 
+locked_down() {
+  [[ "$(podman exec postgresql id -u)" == 999 ]] &&
+  [[ "$(podman inspect -f '{{.HostConfig.ReadonlyRootfs}}' postgresql)" == true ]] &&
+  [[ "$(podman exec postgresql sed -n 's/^CapBnd:[[:space:]]*//p' /proc/1/status)" =~ ^0+$ ]]
+}
+expect "ohne root, ohne Rechte, Dateisystem nur lesend" locked_down
 no_secrets() {
   podman inspect postgresql "$image" >"$work/inspect" &&
   podman history --no-trunc "$image" >>"$work/inspect" &&
   cat /etc/containers/systemd/flagme-postgres.container >>"$work/inspect" &&
+  grep -q "POSTGRES_PASSWORD_FILE=/run/secrets/" "$work/inspect" &&
+  ! grep -q "POSTGRES_PASSWORD=" "$work/inspect" &&
   ! grep -qF -e "$(cat "$work/superuser")" -e "$(sed -n 2p "$work/server.key")" "$work/inspect"
 }
 expect "kein Geheimnis in Image, Container und Unit" no_secrets
@@ -151,7 +165,10 @@ before="$(podman inspect -f '{{.Image}}' postgresql)"
 podman build -q --label flagme.check=rebuilt -t "$image" -f "$here/Containerfile" "$context" >/dev/null
 systemctl restart flagme-postgres
 ready
-replaced() { [[ "$(podman inspect -f '{{.Image}}' postgresql)" != "$before" ]]; }
+replaced() {
+  local after
+  after="$(podman inspect -f '{{.Image}}' postgresql)" && [[ -n "$before" && -n "$after" && "$after" != "$before" ]]
+}
 expect "Container nutzt das neue Image" replaced
 expect "Daten nach neuem Image" app_reads
 

@@ -10,7 +10,7 @@ route_source: auto
 risk: high
 review: quick
 review_source: pinned
-lenses_ran: []
+lenses_ran: [quick]
 review_loop_iteration: 0
 context: []
 ---
@@ -60,6 +60,22 @@ context: []
 ## Plan Change Log
 
 ## Review Triage Log
+
+Durchgang 1: medium 4, low 5, false 2. Prüfer: OpenCode mit DeepSeek, nur lesend.
+
+| Befund | Urteil | Weg | Beleg |
+|---|---|---|---|
+| Geheimnisprüfung in `check.sh` zu schwach | medium | patch | prüft jetzt auch, dass das Passwort nur als Datei ankommt |
+| Dump kann eine ältere Sicherung überschreiben | low | patch | Name mit Uhrzeit, eigener Ordner |
+| Dump mit Kontodaten im Repo-Ordner | medium | patch | jetzt `~/flagme-backup` |
+| Rückweg unvollständig | medium | patch | Services beenden und starten, alte Passwörter |
+| Port auf allen Adressen offen | medium | patch | Hinweis steht jetzt vor dem Start; fester Wert geht nicht, die Adresse kennt nur der Server |
+| Umzugstest ohne echte Konten und Passkeys | false | reject | Kriterium 6 prüft die Person am Server; Rollenpasswörter ziehen nicht mit um |
+| Versionen der Erweiterungen nicht geprüft | low | patch | ab 3.7.1 und 4.1.1 |
+| `replaced` grün bei Fehler von `podman inspect` | low | patch | leere Werte scheitern |
+| Härtung der Unit nicht geprüft | low | patch | Benutzer, Rechte, lesendes Dateisystem |
+| Linux-Lauf belegt PostgreSQL 19 nicht | low | patch | Prüfung in `linux-check.sh` |
+| Pakete nicht gepinnt | false | reject | PGDG entfernt alte Stände, der Bau bräche; die Mindestversion prüft `check.sh` |
 
 ## Verification
 
