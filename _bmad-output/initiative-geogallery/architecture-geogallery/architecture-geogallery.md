@@ -348,11 +348,11 @@ Keine eigenen Services für public, admin/monitoring oder audit: öffentliche Ga
   - media erzeugt AVIF über libvips `heifsave` (libheif) per Rust-Binding, gekapselt in einem Modul. Es wendet die Orientierung an, entfernt im Speicher alle EXIF-, XMP- und IPTC-Felder, setzt das Copyright-Feld und speichert in einem Schritt mit `keep = EXIF|ICC`. Zulässig sind nur Copyright, ICC und die technischen Pflichtfelder von libvips (feste Liste im CI-Test); der Test prüft jede Größe aller sechs Eingabeformate.
   - media dekodiert fremde Dateien: kein Egress, `originals/` nur lesend, Schreibrecht nur auf `derivatives/`, nur die Loader der sechs Formate. Dekodieren und Kodieren laufen in einem Kindprozess nach AD-53.
 
-### AD-37 — PostgreSQL 18 als Startversion [ADOPTED]
+### AD-37 — PostgreSQL 19 als Startversion [ADOPTED]
 
 - **Binds:** all
 - **Prevents:** Code hängt an einer PG-Hauptversion, für die Erweiterungen fehlen.
-- **Rule:** Start mit PostgreSQL 18 + PostGIS 3.7 + PGroonga. Die Hauptversion ist Eigenschaft des `postgresql`-Containers; Code nutzt keine Funktionen, die es in PG 18 nicht gibt. Major-Upgrades sind Betrieb.
+- **Rule:** Start mit PostgreSQL 19 + PostGIS 3.7 + PGroonga. Die Hauptversion ist Eigenschaft des `postgresql`-Containers; Code nutzt keine Funktionen, die es in PG 19 nicht gibt. Major-Upgrades sind Betrieb.
 
 ### AD-38 — Methodenrechte per Peer-Credential
 
@@ -489,7 +489,7 @@ Keine eigenen Services für public, admin/monitoring oder audit: öffentliche Ga
   - Plattformunterschiede (Socket Activation, Aufruferkennung, `openat2`, `renameat2`, Selbstsperre) liegen nur in `service-core` bzw. im jeweiligen Hilfsprogramm hinter einer Schnittstelle. Dev-Ersatz wird nur für macOS übersetzt (`cfg(target_os = "macos")`), nie per Konfiguration oder Umgebungsvariable eingeschaltet; ein Linux-Build enthält ihn nicht.
   - Ersatz in `dev`: Der Service öffnet seinen Socket selbst. Weil alle Prozesse dieselbe uid haben, nennt der Aufrufer seinen Service-Namen als Metadatum, `access.yaml` wird trotzdem geprüft (Ausnahme zu AD-38). Schlüssel liegen als Dateien mit Modus `0600` statt als Podman-Secrets (AD-26). Die Hilfsprozesse laufen ohne Selbstsperre (Ausnahme zu AD-52, AD-53) und deshalb nur mit eigenen Testdateien.
   - H2O läuft nicht auf dem Mac. In `dev` leitet der Angular-Dev-Server `/api` und `/health` an die api weiter; dafür öffnet sie zusätzlich einen Port nur auf `127.0.0.1` (Teil des macOS-Ersatzes). Was H2O leistet (Wartungsseite, CSP, signierte URLs, TLS), wird am H2O des Servers geprüft; seine Konfiguration liegt in `deploy/`.
-  - PostgreSQL 18 läuft auf demselben getrennten Server wie H2O mit eigener Datenbank und den Rollen aus AD-3; die Verbindung ist verschlüsselt. PostGIS und PGroonga werden erst mit dem Epic installiert, das sie braucht.
+  - PostgreSQL 19 läuft als Container `postgresql` auf demselben getrennten Server wie H2O, mit eigener Datenbank und den Rollen aus AD-3; die Verbindung ist verschlüsselt. Das Image enthält PostGIS und PGroonga; in der Datenbank aktiviert sie erst das Epic, das sie braucht.
   - `dev` nutzt `http://localhost` ohne TLS; `localhost` gilt im Browser als sicherer Kontext, daher funktionieren Passkeys (relying party `localhost`). Cookies tragen auch hier `Secure`. Alles andere aus AD-47 gilt unverändert.
   - Nur ein Lauf auf Linux belegt AD-9, AD-25, AD-26, AD-38, AD-52 und AD-53. Diese Tests laufen in CI auf einem Linux-Runner mit systemd.
 
@@ -530,8 +530,8 @@ Keine eigenen Services für public, admin/monitoring oder audit: öffentliche Ga
 | tracing-opentelemetry | 0.34.0 |
 | C++ (nur AD-52) | C++23 (Conan 2, CMake-Presets, Protobuf-Laufzeit passend zum gepinnten `protoc`) |
 | H2O | master-Commit 52a34761 oder neuer (keine Releases mehr; `WITH_MRUBY=ON`, mruby-digest) |
-| PostgreSQL | 18, ≥ 18.7 |
-| PostGIS | 3.7.1 (Image per Digest, `postgis/postgis:18-3.7` enthielt am 2026-12-21 noch 3.7.0) |
+| PostgreSQL | 19, ≥ 19.0 |
+| PostGIS | 3.7.1 (eigenes Image mit Paketen von PGDG; `postgis/postgis:19-3.7` enthielt am 2027-01-01 noch 3.7.0) |
 | PGroonga | 4.1.1 |
 | libvips | 8.18.8 |
 | libheif (AVIF-Encoder über libvips) | ≥ 1.23.7 |
@@ -555,7 +555,7 @@ flowchart TB
       api; iam; catalog; ingest; media; geocoder; webauthn; badapter[backup-adapter]
     end
     subgraph PG["Container postgresql"]
-      db[(PG 18 + PostGIS 3.7 + PGroonga)]
+      db[(PG 19 + PostGIS 3.7 + PGroonga)]
     end
     vol[("/storage (Block-Volume, redundant)")]
     sock[(api-Socket-Volume)]

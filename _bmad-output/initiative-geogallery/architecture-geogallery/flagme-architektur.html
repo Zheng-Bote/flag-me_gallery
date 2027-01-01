@@ -135,7 +135,7 @@ flowchart TB
       api; iam; catalog; ingest; media; geocoder; webauthn; ba["backup-adapter"]
     end
     subgraph PG["Container postgresql"]
-      db[("PostgreSQL 18 · PostGIS · PGroonga")]
+      db[("PostgreSQL 19 · PostGIS · PGroonga")]
     end
     vol[("/storage")]
   end
@@ -307,7 +307,7 @@ sequenceDiagram
   <div class="tablebox"><table>
     <thead><tr><th>Thema</th><th>Ticket</th><th>Architektur</th></tr></thead>
     <tbody>
-      <tr><td>Datenbank</td><td>PostgreSQL 19</td><td>Start mit PostgreSQL 18; Upgrade ist Betriebssache (AD-37)</td></tr>
+      <tr><td>Datenbank</td><td>PostgreSQL 19</td><td>Start mit PostgreSQL 19; Upgrade ist Betriebssache (AD-37)</td></tr>
       <tr><td>Laufzeit</td><td>Komponenten als systemd-Units</td><td>Podman: h2o, flagme (systemd innen), postgresql (AD-25)</td></tr>
       <tr><td>FlatBuffers</td><td>verworfen</td><td>zwischen API und Frontend erwünscht, intern weiterhin nicht (AD-30)</td></tr>
       <tr><td>Sichtbarkeit</td><td>R4/R5 „restriktivste gewinnt“</td><td>Obergrenze + Basis, Alben erweitern nur, Zurücknehmen senkt Obergrenze (AD-18, AD-19)</td></tr>
@@ -332,7 +332,7 @@ sequenceDiagram
       <tr><td>webauthn-rs · totp-rs</td><td class="mono">0.6.3 · 6.0.0</td></tr>
       <tr><td>C++ (nur Exiv2-Hilfsprozess)</td><td class="mono">C++23</td></tr>
       <tr><td>H2O (mruby)</td><td class="mono">master 52a34761 oder neuer</td></tr>
-      <tr><td>PostgreSQL · PostGIS · PGroonga</td><td class="mono">≥ 18.7 · 3.7.1 · 4.1.1</td></tr>
+      <tr><td>PostgreSQL · PostGIS · PGroonga</td><td class="mono">≥ 19.0 · 3.7.1 · 4.1.1</td></tr>
       <tr><td>libvips · rs-vips · libheif · Exiv2</td><td class="mono">8.18.8 · 0.8.0 · ≥ 1.23.7 · ≥ 0.28.9</td></tr>
       <tr><td>chacha20poly1305 (XChaCha20-Poly1305)</td><td class="mono">0.11.0</td></tr>
       <tr><td>Angular · Spartan/UI</td><td class="mono">22 · produktiver Stand</td></tr>
@@ -425,7 +425,7 @@ sequenceDiagram
    [34,"Verträge im Haupt-Repo","Haupt-Repo flag-me_gallery mit contracts/ (proto, fbs, openapi, jobs, permissions); Repos flagme-<name> binden per Tag.",ALL],
    [35,"Audit in der API","Audit-Plugin in eigenem Schema, inhaltsfrei.",["plattform","betrieb"]],
    [36,"Toolchain und Bibliotheken","axum, tonic, sqlx und eine gemeinsame Rust-Bibliothek service-core; AVIF über libvips nur mit Copyright.",ALL],
-   [37,"PostgreSQL 18","Start auf PG 18 mit PostGIS 3.7 und PGroonga; Upgrade ist Betrieb.",ALL],
+   [37,"PostgreSQL 19","Start auf PG 19 mit PostGIS 3.7 und PGroonga; Upgrade ist Betrieb.",ALL],
    [38,"Methodenrechte per Peer-Credential","Allow-Liste je Methode; Principal nur vom Unix-User der API.",ALL],
    [39,"RLS-Härtung","Drei Rollen, FORCE RLS, ohne Principal keine Zeilen, CI-Test.",["import","alben","raster","public"]],
    [40,"Öffentliche Projektion","pub_fields, pub_point, pub_quadkey, pub_search; Copyright immer öffentlich.",["public","ort","raster"]],

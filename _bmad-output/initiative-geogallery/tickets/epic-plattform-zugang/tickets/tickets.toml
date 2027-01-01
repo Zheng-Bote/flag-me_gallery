@@ -127,17 +127,29 @@ risk = "medium"
 notes = ["Person spielt die Konfiguration auf dem Server ein und bringt H2O auf den nötigen Stand."]
 
 [[entry]]
+id = 14
+type = "story"
+title = "PostgreSQL 19 mit PostGIS läuft auf dem Server in Podman"
+description = "deploy/ liefert Image, Quadlet und Anleitung für den postgresql-Container: PostgreSQL 19 mit PostGIS und PGroonga, Daten in einem Volume, Zugriff nur verschlüsselt. Die CI baut und prüft das Image und testet die Services gegen PostgreSQL 19. Die FlagMe-Daten ziehen vom vorhandenen PostgreSQL 18.2 um (AD-25, AD-37, AD-54)."
+verify = "Die CI baut das Image und prüft es samt Erweiterungen; auf dem Server übersteht der Container einen Neustart, und die Anmeldung mit dem bisherigen Passkey gelingt vom Mac aus."
+covers = []
+after = [3]
+hitl = true
+refine = true
+risk = "high"
+
+[[entry]]
 id = 13
 type = "story"
 title = "Plattform läuft auf dem Server aus einem Release-Manifest"
 description = "releases/ im Haupt-Repo pinnt je Release die Tags von api, iam, webauthn, service-core, contracts und web sowie die Images per Digest; nur daraus wird gebaut, die Images liegen privat in GHCR. Die Services laufen als systemd-Units im flagme-Container per Quadlet auf dem Server hinter H2O, mit TLS 1.3, CSP ohne unsafe-inline/unsafe-eval und Schlüsseln als Podman-Secrets (AD-25, AD-26, AD-47, AD-48). Ein Neustart einzelner Services wird per Socket Activation gepuffert."
 verify = "Ein neues Manifest bringt ein Image auf den Server, dessen Health-Seite die Versionen aus dem Manifest zeigt; Anmeldung mit Passkey gelingt über https; ein TLS-1.2-Handshake scheitert und der Header-Check meldet die CSP korrekt; ein Lasttest während `systemctl restart` von api und iam zählt keine Fehlerantwort."
 covers = []
-after = [3, 4, 9, 11]
+after = [3, 4, 9, 11, 14]
 hitl = true
 refine = true
 risk = "high"
-notes = ["Person stellt Server, TLS-Zertifikat, GHCR- und Deploy-Zugang bereit.", "Beim Verfeinern klären: Eignung des Servers (Linux mit systemd, Podman, Reserven) und ob das vorhandene H2O und PostgreSQL bleiben oder in Container ziehen (AD-25)."]
+notes = ["Person stellt Server, TLS-Zertifikat, GHCR- und Deploy-Zugang bereit.", "Beim Verfeinern klären: Eignung des Servers (Linux mit systemd, Podman, Reserven). PostgreSQL und H2O laufen dann schon in Containern (Stories 14 und 11)."]
 
 [[entry]]
 id = 12
@@ -146,6 +158,6 @@ title = "Refactor sweep"
 description = "Aufräumen aus den Plänen und Review-Funden, die das Epic zurückgestellt hat; nur Cleanup, neue Funktion wird eine eigene Story."
 verify = "Alle Tests und die Checks aus Done when laufen nach dem Sweep weiter grün."
 covers = []
-after = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13]
+after = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14]
 hitl = false
 risk = "low"
