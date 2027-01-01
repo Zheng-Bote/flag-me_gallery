@@ -41,7 +41,42 @@ ready() {
     sleep 1
   done
   journalctl --no-pager -n 50 -u flagme-postgres >&2
+  diagnose >&2
   return 1
+}
+# VORLÄUFIG: grenzt ein, warum der erste Start hängt. Nach der Klärung entfernen.
+diagnose() {
+  local name variants=(full no-readonly no-tmpfs no-capdrop no-nnp no-hba no-tls)
+  echo "== Diagnose: Prozesse"
+  podman top postgresql pid ppid state etime args || true
+  # shellcheck disable=SC2016 # wird im Container ausgewertet
+  podman exec postgresql bash -c 'for p in /proc/[0-9]*; do
+    echo "$p $(tr "\0" " " <"$p/cmdline" | cut -c1-120) | $(cat "$p/wchan" 2>/dev/null)"; done' || true
+  timeout 10 podman exec postgresql psql -X -c "SELECT pid, state, wait_event_type, wait_event, query FROM pg_stat_activity" ||
+    echo "psql antwortet nicht"
+  echo "== Diagnose: Varianten"
+  for name in "${variants[@]}"; do
+    local args=(-d --name "diag-$name" -e POSTGRES_PASSWORD_FILE=/run/secrets/postgres-superuser)
+    local secret command=(postgres)
+    for secret in postgres-superuser postgres-tls-cert postgres-tls-key; do
+      args+=(--secret "$secret,uid=999,gid=999,mode=0400")
+    done
+    [[ "$name" == no-readonly ]] || args+=(--read-only)
+    [[ "$name" == no-tmpfs ]] || args+=(--tmpfs "/run/postgresql:rw,size=1m,mode=1777")
+    [[ "$name" == no-capdrop ]] || args+=(--cap-drop all)
+    [[ "$name" == no-nnp ]] || args+=(--security-opt no-new-privileges)
+    [[ "$name" == no-hba ]] || command+=(-c hba_file=/etc/flagme-postgres/pg_hba.conf)
+    [[ "$name" == no-tls ]] || command+=(-c ssl=on -c ssl_cert_file=/run/secrets/postgres-tls-cert -c ssl_key_file=/run/secrets/postgres-tls-key)
+    podman run "${args[@]}" "$image" "${command[@]}" >/dev/null || true
+  done
+  sleep 20
+  for name in "${variants[@]}"; do
+    podman logs "diag-$name" >"$work/diag" 2>&1 || true
+    if grep -q "ready for start up" "$work/diag"; then echo "startet  $name"; else
+      echo "hängt    $name"; tail -n 3 "$work/diag" | sed 's/^/         /'
+    fi
+    podman rm -f -v -t 0 "diag-$name" >/dev/null 2>&1 || true
+  done
 }
 certificate() { # <name>: eigene CA und Zertifikat für localhost
   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 -subj "/CN=$1 CA" \
