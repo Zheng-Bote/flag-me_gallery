@@ -26,7 +26,7 @@ Environment=POSTGRES_PASSWORD_FILE=/run/secrets/postgres-superuser
 ReadOnly=true
 Tmpfs=/run/postgresql:rw,size=1m,mode=1777
 ShmSize=256m
-NoNewPrivileges=true
+# Kein NoNewPrivileges: Damit hängt auf Ubuntu 26.04 jede Anmeldung am Unix-Socket.
 DropCapability=all
 
 # Über TCP, denn beim ersten Start lauscht ein vorläufiger Server nur am Socket.

@@ -9,6 +9,8 @@ RUN apt-get update \
  && apt-get update \
  && apt-get install -y --no-install-recommends postgresql-19-postgis-3 postgresql-19-pgdg-pgroonga \
  && rm -rf /var/lib/apt/lists/*
+# Ersetzt NoNewPrivileges, siehe flagme-postgres.container: Niemand kann root werden.
+RUN find / -xdev -type f -perm /6000 -exec chmod a-s {} +
 COPY podman/pg_hba.conf /etc/flagme-postgres/pg_hba.conf
 COPY setup.sql podman/rowcounts.sql /usr/local/share/flagme/
 USER postgres

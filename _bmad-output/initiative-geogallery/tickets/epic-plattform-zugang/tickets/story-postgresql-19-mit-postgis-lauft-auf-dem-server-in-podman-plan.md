@@ -56,6 +56,7 @@ context: []
 - Basis ist `postgres:19.0-trixie` per Digest statt `postgis/postgis:19-3.7`, denn dort steckte noch PostGIS 3.7.0.
 - Der Schlüssel der PGroonga-Paketquelle liegt im Repo, am 2027-01-01 über HTTPS von packages.groonga.org geladen; sein Fingerabdruck ist nicht unabhängig geprüft.
 - `ci-v1` muss nicht verschoben werden: PostgreSQL richtet `linux-setup.sh` ein, und das läuft immer im aktuellen Stand.
+- Erster CI-Lauf: Der Container hing beim ersten Start. Von sieben Varianten lief nur die ohne `NoNewPrivileges`; warum, ist nicht geklärt (Ubuntu 26.04, vermutlich AppArmor). Ersatz: keine Setuid-Programme im Image, geprüft in `check.sh`.
 
 ## Plan Change Log
 
