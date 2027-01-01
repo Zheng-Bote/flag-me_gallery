@@ -6,8 +6,8 @@ Jedes Repo prüft Pull Requests und `main`. Die Abläufe liegen einmal hier in `
 | --- | --- |
 | `rust.yml` | Format, Clippy, Tests |
 | `security.yml` | Trivy, OSV-Scanner, `cargo audit`, `cargo deny` |
-| `linux.yml` | gleiche Stände in allen `Cargo.lock`, api, iam und webauthn als systemd-Units, SQL-Tests von iam und api mit PostgreSQL 18, Schutz nach AD-54, Aufrufgraph, Zeitlimits, Logs, Audit-Log, Rollen, Kontoänderungen, CSRF-Token, Cookies und Rate Limit |
-| `ci.yml` | ruft die Abläufe auf; hier zusätzlich `contracts.sh` |
+| `linux.yml` | gleiche Stände in allen `Cargo.lock`, api, iam und webauthn als systemd-Units, SQL-Tests von iam und api mit PostgreSQL 19, Schutz nach AD-54, Aufrufgraph, Zeitlimits, Logs, Audit-Log, Rollen, Kontoänderungen, CSRF-Token, Cookies und Rate Limit |
+| `ci.yml` | ruft die Abläufe auf; hier zusätzlich `contracts.sh` und das Datenbank-Image mit `deploy/postgres/podman/check.sh` |
 
 ## Änderungen über mehrere Repos
 
@@ -23,7 +23,7 @@ Einmalig unter Settings → Rules → Rulesets, für den Branch `main`: „Requi
 
 | Repo | Prüfungen |
 | --- | --- |
-| `flag-me_gallery` | `contracts`, `rust / Format, Clippy, Tests`, `linux / systemd, Benutzer, Datenbank`, `Trivy (vuln, secret, misconfig)`, `OSV-Scanner`, `Rust cargo-audit`, `Rust cargo-deny` |
+| `flag-me_gallery` | `contracts`, `PostgreSQL image`, `rust / Format, Clippy, Tests`, `linux / systemd, Benutzer, Datenbank`, `Trivy (vuln, secret, misconfig)`, `OSV-Scanner`, `Rust cargo-audit`, `Rust cargo-deny` |
 | `flagme-service-core` | `Test vectors match the contract` und die Prüfungen der Services |
 | `flagme-webauthn`, `flagme-iam`, `flagme-api` | `rust / Format, Clippy, Tests`, `linux / systemd, Benutzer, Datenbank`, `security / Trivy (vuln, secret, misconfig)`, `security / OSV-Scanner`, `security / Rust cargo-audit`, `security / Rust cargo-deny` |
 | `flagme-web` | `Build and tests`, `security / Trivy (vuln, secret, misconfig)`, `security / OSV-Scanner` |

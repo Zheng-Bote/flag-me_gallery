@@ -656,14 +656,14 @@ expect "alles andere geht von dort weiter" served 192.0.2.8
 
 echo "== Datenbank"
 for db in flagme flagme_test; do expect "$db lehnt unverschlüsselte Verbindungen ab" unencrypted_refused "$db"; done
-hba=/etc/postgresql/18/main/pg_hba.conf
+hba=/etc/postgresql/19/main/pg_hba.conf
 cp -p "$hba" "$work/pg_hba.conf"
 sed -i '/^hostnossl/d' "$hba"
-systemctl reload postgresql@18-main.service
+systemctl reload postgresql@19-main.service
 sleep 1
 sabotaged "Datenbank nimmt unverschlüsselte Verbindungen an" unencrypted_refused flagme
 cat "$work/pg_hba.conf" >"$hba"
-systemctl reload postgresql@18-main.service
+systemctl reload postgresql@19-main.service
 sleep 1
 expect "flagme lehnt sie wieder ab" unencrypted_refused flagme
 expect "zum Schluss alles gesund" healthy

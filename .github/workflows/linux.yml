@@ -1,4 +1,4 @@
-# Aufrufbar: startet api, iam und webauthn als systemd-Units mit PostgreSQL 18
+# Aufrufbar: startet api, iam und webauthn als systemd-Units mit PostgreSQL 19
 # und belegt den Linux-Schutz (AD-54). Details: deploy/ci/README.md
 name: linux
 
@@ -98,4 +98,4 @@ jobs:
         run: sudo --preserve-env=GITHUB_ACTIONS flag-me_gallery/deploy/ci/linux-check.sh
       - name: Logs of the services
         if: failure()
-        run: sudo journalctl --no-pager -n 200 -u 'api.*' -u 'iam.*' -u 'webauthn.*' -u 'postgresql@18-main.service'
+        run: sudo journalctl --no-pager -n 200 -u 'api.*' -u 'iam.*' -u 'webauthn.*' -u 'postgresql@19-main.service'

@@ -1,5 +1,7 @@
 # PostgreSQL für FlagMe einrichten
 
+Für FlagMe läuft PostgreSQL 19 als Container: [`podman/README.md`](podman/README.md). Die Schritte hier gelten für ein PostgreSQL, das schon auf dem Server läuft; Abschnitt 1 zeigt auch, wie das Zertifikat für den Container entsteht.
+
 Alle Schritte laufen auf dem Datenbankserver. Das Admin-Passwort wird nie auf einem Entwicklungsrechner gebraucht.
 
 ## 1. TLS prüfen
